@@ -2,8 +2,12 @@
 
 namespace Modules\Auth\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Passport\Passport;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -21,6 +25,13 @@ class AuthServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Passport::personalAccessTokensExpireIn(now()->addMinutes(max(1, config('panel.token_minutes'))));
+        RateLimiter::for('account', function (Request $request) {
+            $identifier = $request->input('email') ?: $request->input('username') ?: $request->input('challenge_id');
+            $key = is_string($identifier) ? strtolower($identifier) : '';
+
+            return [Limit::perMinute(12)->by('ip:'.$request->ip()), Limit::perMinute(5)->by('account:'.hash('sha256', $key ?: $request->ip()))];
+        });
         $this->registerCommands();
         $this->registerCommandSchedules();
         $this->registerTranslations();
@@ -34,6 +45,7 @@ class AuthServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(\Modules\Auth\Repository\AuthRepositoryInterface::class, \Modules\Auth\Repository\AuthRepository::class);
         $this->app->register(EventServiceProvider::class);
         $this->app->register(RouteServiceProvider::class);
     }
