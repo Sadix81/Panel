@@ -40,11 +40,11 @@ class DiscountController extends Controller
         }
 
         if ($request->type == 'percentage' && $request->amount >= 100) {
-            return response()->json(['message' => 'نمیتوان صد در صد تخفیف اعمال کرد']);
+            return response()->json(['message' => 'نمیتوان صد در صد تخفیف اعمال کرد'], 422);
         }
 
-        if ($request->start_date > $request->end_date) {
-            return response()->json(['message' => 'تاریخ انقضای کد نادرست است']);
+        if ($request->end_date && $request->start_date > $request->end_date) {
+            return response()->json(['message' => 'تاریخ انقضای کد نادرست است'], 422);
         }
 
         $error = $this->discountRepository->store($request);

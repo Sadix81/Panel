@@ -54,7 +54,7 @@ class DiscountRepository implements DiscountRepositoryInterface
             'end_date' => $request->end_date,
             'conditions' => $request->conditions,
             'usage_limit' => $request->usage_limit,
-            'used_count' => $request->used_count,
+            'used_count' => 0,
             'status' => $request->status !== null ? $request->status : 1,
         ]);
     }
@@ -70,7 +70,6 @@ class DiscountRepository implements DiscountRepositoryInterface
             'end_date' => $request->end_date ? $request->end_date : $discount->end_date,
             'conditions' => $request->conditions ? $request->conditions : $discount->conditions,
             'usage_limit' => $request->usage_limit ? $request->usage_limit : $discount->usage_limit,
-            'used_count' => $request->used_count ? $request->used_count : $discount->used_count,
             'status' => $request->status !== null ? $request->status : $discount->status,
         ]);
     }

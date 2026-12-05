@@ -13,8 +13,6 @@ class UpdateCommentRequest extends FormRequest
     {
         return [
             'text' => ['required', 'string', 'max:255'],
-            'product_id' => ['required', 'integer', 'exists:products,id'],
-            'parent_id' => ['nullable', 'integer', 'exists:comments,id'],
             'status' => ['nullable', 'integer', 'in:0,1'],
         ];
     }

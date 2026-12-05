@@ -21,6 +21,7 @@ class FavoriteServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \App\Models\User::resolveRelationUsing('favorites', fn ($user) => $user->hasMany(\Modules\Favorite\Models\Favorite::class, 'user_id'));
         $this->registerCommands();
         $this->registerCommandSchedules();
         $this->registerTranslations();

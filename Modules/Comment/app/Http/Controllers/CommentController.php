@@ -41,8 +41,9 @@ class CommentController extends Controller
         return response()->json(['message' => __('messages.comment.store.failed')], 500);
     }
 
-    public function show(Comment $comment)
+    public function show(Comment $comment) //توضیح بده
     {
+        abort_if(! $comment->status && $comment->user_id != request()->user()->id && ! request()->user()->can('comments.update'), 403);
         return new ShowCommentResource($comment);
     }
 

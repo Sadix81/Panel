@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\Faq\app\Repository;
+namespace Modules\Faq\Repository;
 
 use Modules\Faq\Models\Faq;
 
