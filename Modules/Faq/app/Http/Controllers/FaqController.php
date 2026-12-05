@@ -4,7 +4,7 @@ namespace Modules\Faq\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\Auth;
-use Modules\Faq\app\Repository\FaqRepository;
+use Modules\Faq\Repository\FaqRepository;
 use Modules\Faq\Http\Requests\FaqRequest;
 use Modules\Faq\Models\Faq;
 use Modules\Faq\Transformers\IndexFaqResource;
@@ -38,9 +38,6 @@ class FaqController extends Controller
             return response()->json(['message' => __('messages.user.Inaccessibility')], 401);
         }
 
-        if (! $user->hasRole('SuperAdmin')) {
-            return response()->json(['message' => 'عدم دسترسی'], 403);
-        }
 
         $error = $this->faqRepo->store($request);
 
@@ -71,9 +68,6 @@ class FaqController extends Controller
             return response()->json(['message' => __('messages.user.Inaccessibility')], 401);
         }
 
-        if (! $user->hasRole('SuperAdmin')) {
-            return response()->json(['message' => 'عدم دسترسی'], 403);
-        }
 
         $error = $this->faqRepo->update($faq, $request);
         if ($error === null) {

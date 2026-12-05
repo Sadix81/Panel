@@ -25,17 +25,6 @@ class LoginJob implements ShouldQueue
 
     public function handle(): void
     {
-        $otp = rand(11111, 99999);
-        $this->user->otps()->create([
-            'user_id' => $this->user->id,
-            'otp' => $otp,
-            'expire_time' => Carbon::now()->addMinutes(120),
-        ]);
-        try {
-            Log::info("The Email Twofactor Code for {$this->user->username} (ID: {$this->user->id}): is $otp");
-            Mail::to($this->user->email)->send(new LoginMail($this->user->username, $otp));
-        } catch (\Exception $e) {
-            Log::error('Email sending failed: '.$e->getMessage());
-        }
+        app(\Modules\Auth\Services\AccountChallenges::class)->issue($this->user, 'login');
     }
 }

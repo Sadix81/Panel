@@ -12,10 +12,11 @@ class AddToCartRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'product_id' => ['required',  'exists:products,id', 'integer', 'min:1'],
+            'property_id' => ['nullable', 'integer', 'exists:properties,id'],
+            'product_id' => ['required_without:property_id',  'exists:products,id', 'integer', 'min:1'],
             'color_id' => ['nullable',  'exists:colors,id', 'integer', 'min:1'],
             'size_id' => ['nullable',  'exists:sizes,id', 'integer', 'min:1'],
-            'quantity' => ['required', 'integer', 'min:1'],
+            'quantity' => ['required', 'integer', 'between:1,1000000'],
         ];
     }
 

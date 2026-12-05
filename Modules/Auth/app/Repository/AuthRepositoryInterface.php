@@ -2,17 +2,9 @@
 
 namespace Modules\Auth\Repository;
 
+use App\Models\User;
+
 interface AuthRepositoryInterface
 {
-    public function register($request);
-
-    public function TwoFactorLoginEmail($request);
-
-    public function TwoFactorLogin($request);
-
-    public function login($request);
-
-    public function ResendCode($request);
-
-    public function logout();
+    public function issue(User $user, string $purpose): string;
 }

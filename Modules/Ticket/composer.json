@@ -1,0 +1,9 @@
+{
+    "name": "nwidart/ticket",
+    "description": "",
+    "autoload": {
+        "psr-4": {
+            "Modules\\Ticket\\": "app/"
+        }
+    }
+}

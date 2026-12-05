@@ -24,18 +24,9 @@ class PromotionController extends Controller
             return response()->json(['message' => __('messages.user.Inaccessibility')], 401);
         }
 
-        if ($request->type && ! $request->amount) {
-            return response()->json(['message' => 'وارد کردن مقدار تخفیف الزامیست']);
+        if ($request->boolean('status') && $request->type === 'percentage' && $request->amount >= 100) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['amount' => 'درصد تخفیف باید کمتر از صد باشد.']);
         }
-
-        if ($request->type && $request->amount && $request->amount <= 0) {
-            return response()->json(['message' => 'مفدار تخفیف باید بزرگتر از صفر باشد']);
-        }
-
-        if ($request->type == 'percentage' && $request->amount >= 100) {
-            return response()->json(['message' => 'نمیتوان صددرصد تخفیف اعمال کرد']);
-        }
-
         $error = $this->promotionRepo->allprductsdiscount($request);
         if ($error === null) {
             return response()->json(['message' => __('messages.discountAllProducts.update.success')], 200);

@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\Product\Models\Product;
-use Modules\Rating\Console\ProductRating;
 use Modules\Rating\Http\Requests\RatingRequest;
 use Modules\Rating\Models\Rate;
 use Modules\Rating\Repository\RatingRepository;
@@ -108,7 +107,7 @@ class RatingController extends Controller
         if (! $user) {
             return response()->json(['message' => __('messages.user.Inaccessibility')], 401);
         }
-        ProductRating::dispatch();
+
 
         $ratings = DB::table('rate_products')->get();
 

@@ -21,6 +21,7 @@ class OtpServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \App\Models\User::resolveRelationUsing('otps', fn ($user) => $user->hasMany(\Modules\Otp\Models\Otp::class, 'user_id'));
         $this->registerCommands();
         $this->registerCommandSchedules();
         $this->registerTranslations();

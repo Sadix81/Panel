@@ -7,20 +7,10 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class IndexCartResource extends JsonResource
 {
-    /**
-     * Transform the resource into an array.
-     */
     public function toArray(Request $request): array
     {
-        return [
-            'id' => $this->id,
-            'uuid' => $this->uuid,
-            'total_price' => $this->total_price,
-            'discounted_price' => $this->discounted_price,
-            'final_price' => $this->final_price,
-            'cart_id' => $this->cartItems->pluck('cart_id')->unique()->values(),
-            'product_id' => $this->cartItems->pluck('product_id'),
-            'quantity' => $this->cartItems->pluck('quantity'),
-        ];
+        return [...$this->resource->only(['id','total_price','discounted_price','final_price','items','coupon','coupon_discount','after_item_discounts']),
+            'product_id' => array_column($this->items, 'product_id'), 'quantity' => array_column($this->items, 'quantity'),
+            'cart_id' => [$this->id]];
     }
 }

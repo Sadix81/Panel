@@ -21,8 +21,11 @@ class RatingServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \App\Models\User::resolveRelationUsing('rates', fn ($user) => $user->hasMany(\Modules\Rating\Models\Rate::class, 'user_id'));
         $this->registerCommands();
-        $this->registerCommandSchedules();
+        if (config('panel.commerce') && config('installations.mode') === 'store') {
+            $this->registerCommandSchedules();
+        }
         $this->registerTranslations();
         $this->registerConfig();
         $this->registerViews();
@@ -43,7 +46,7 @@ class RatingServiceProvider extends ServiceProvider
      */
     protected function registerCommands(): void
     {
-        // $this->commands([]);
+        $this->commands([\Modules\Rating\Console\ProductRating::class]);
     }
 
     /**
@@ -51,10 +54,9 @@ class RatingServiceProvider extends ServiceProvider
      */
     protected function registerCommandSchedules(): void
     {
-        // $this->app->booted(function () {
-        //     $schedule = $this->app->make(Schedule::class);
-        //     $schedule->command('inspire')->hourly();
-        // });
+        $this->callAfterResolving(\Illuminate\Console\Scheduling\Schedule::class, function ($schedule) {
+            $schedule->job(new \Modules\Rating\Jobs\RecalculateRatings)->daily()->timezone('Asia/Tehran')->withoutOverlapping();
+        });
     }
 
     /**

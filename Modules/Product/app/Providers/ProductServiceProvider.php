@@ -2,8 +2,10 @@
 
 namespace Modules\Product\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use Modules\Product\Jobs\RefreshProductStock;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -51,10 +53,11 @@ class ProductServiceProvider extends ServiceProvider
      */
     protected function registerCommandSchedules(): void
     {
-        // $this->app->booted(function () {
-        //     $schedule = $this->app->make(Schedule::class);
-        //     $schedule->command('inspire')->hourly();
-        // });
+        if (config('panel.commerce') && config('installations.mode') === 'store') {
+            $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
+                $schedule->job(new RefreshProductStock)->everySixHours()->timezone('Asia/Tehran')->withoutOverlapping();
+            });
+        }
     }
 
     /**
