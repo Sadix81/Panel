@@ -19,6 +19,9 @@ class CommentRepository implements CommentRepositoryInterface
         ];
 
         $comment = Comment::where(function ($query) use ($req) {
+            if (! Auth::user()->can('comments.update')) {
+                $query->where(fn ($q) => $q->where('status', 1)->orWhere('user_id', Auth::id()));
+            }
             if ($req['search']) {
                 $query->where('text', 'like', '%'.$req['search'].'%');
             }
@@ -67,9 +70,8 @@ class CommentRepository implements CommentRepositoryInterface
     {
 
         $comment->update([
-            'text' => $request->text ? $request->text : $comment->text,
+            'text' => $request->text ?? $comment->text,
             'product_id' => $comment->product_id,
-            'parent_id' => $request->parent_id ? $request->parent_id : $comment->parent_id,
             'user_id' => $comment->user_id,
             'status' => $request->status !== null ? $request->status : $comment->status,
         ]);
@@ -77,7 +79,7 @@ class CommentRepository implements CommentRepositoryInterface
 
     public function delete($comment)
     {
-        $comment = Comment::find($comment);
+        $comment = Comment::findOrFail($comment);
 
         if (! $comment) {
             return response()->json(['message' => __('messages.category.not_found')], 404);

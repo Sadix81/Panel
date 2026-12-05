@@ -21,6 +21,7 @@ class CommentServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \App\Models\User::resolveRelationUsing('comments', fn ($user) => $user->hasMany(\Modules\Comment\Models\Comment::class, 'user_id'));
         $this->registerCommands();
         $this->registerCommandSchedules();
         $this->registerTranslations();
