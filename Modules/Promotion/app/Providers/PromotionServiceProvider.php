@@ -34,6 +34,7 @@ class PromotionServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(\Modules\Promotion\Repository\PromotionRepositoryInterface::class, \Modules\Promotion\Repository\PromotionRepository::class);
         $this->app->register(EventServiceProvider::class);
         $this->app->register(RouteServiceProvider::class);
     }

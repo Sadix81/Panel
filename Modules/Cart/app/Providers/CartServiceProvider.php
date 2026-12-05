@@ -21,6 +21,7 @@ class CartServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \App\Models\User::resolveRelationUsing('cart', fn ($user) => $user->hasOne(\Modules\Cart\Models\Cart::class, 'user_id'));
         $this->registerCommands();
         $this->registerCommandSchedules();
         $this->registerTranslations();

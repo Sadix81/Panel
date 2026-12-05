@@ -2,96 +2,75 @@
 
 namespace Modules\Cart\Http\Controllers;
 
-use App\Http\Controllers\Controller;
-use Illuminate\Support\Facades\Auth;
+use App\Models\User;
+use Modules\Cart\Models\Cart;
 use Modules\Cart\Http\Requests\AddToCartRequest;
 use Modules\Cart\Http\Requests\RemoveCartItemRequest;
 use Modules\Cart\Http\Requests\UpdatecartQuantityRequest;
 use Modules\Cart\Repository\Cart\CartRepository;
 use Modules\Cart\Transformers\IndexCartResource;
 
-class CartController extends Controller
+class CartController
 {
-    private $cartRepo;
+    public function __construct(private CartRepository $carts) {}
 
-    public function __construct(CartRepository $cartRepo)
+    private function result($cart, int $status = 200)
     {
-        $this->cartRepo = $cartRepo;
-    }
-
-    public function create_cart()
-    {
-
-        $user = Auth::id();
-
-        if (! $user) {
-            return response()->json(['message' => __('messages.user.Inaccessibility')], 401);
+        $response = (new IndexCartResource($cart))->response()->setStatusCode($status);
+        if ($cookie = request()->attributes->get('cart_cookie')) {
+            $response->cookie('panel_cart', $cookie, 525600, '/', null, request()->isSecure(), true, false, 'lax');
         }
 
-        $error = $this->cartRepo->create_cart();
-        if ($error === null) {
-            return response()->json(['message' => 'cart created successfully'], 201);
-        }
-
-        return response()->json(['message' => 'cart created failed'], 500);
+        return $response;
     }
 
     public function index()
     {
-        return IndexCartResource::collection($this->cartRepo->index());
+        return IndexCartResource::collection($this->carts->index());
+    }
+
+    public function create_cart()
+    {
+        return $this->result($this->carts->create_cart(), 201);
     }
 
     public function addToCart(AddToCartRequest $request)
     {
-
-        $error = $this->cartRepo->addToCart($request);
-
-        if ($error === null) {
-            return response()->json(['messages' => 'cart.AddToCart.success'], 200);
-        }
-
-        return response()->json([
-            'messages' => 'cart.AddToCart.failed',
-            'error' => $error->original['error'],
-        ], 500);
+        return $this->result($this->carts->addToCart($request));
     }
 
     public function updateCartQuantity(UpdatecartQuantityRequest $request)
     {
-        $error = $this->cartRepo->updateCartQuantity($request);
-        if ($error === null) {
-            return response()->json(['messages' => 'cart.updateCart.success'], 200);
-        }
-
-        return response()->json([
-            'messages' => 'cart.updateCart.failed',
-            'error' => $error->original['error'],
-        ], 500);
+        return $this->result($this->carts->updateCartQuantity($request));
     }
 
     public function removeProduct(RemoveCartItemRequest $request)
     {
-        $error = $this->cartRepo->removeProduct($request);
-        if ($error === null) {
-            return response()->json(['messages' => 'cart.removeitem.success'], 200);
-        }
+        return $this->result($this->carts->removeProduct($request));
+    }
 
-        return response()->json([
-            'messages' => 'cart.removeitem.failed',
-            'error' => $error->original['error'],
-        ], 500);
+    public function applyCoupon(\Illuminate\Http\Request $request)
+    {
+        $id = $request->validate(['coupon_id' => 'required|integer|exists:discounts,id'])['coupon_id'];
+
+        return $this->result($this->carts->coupon($id));
+    }
+
+    public function removeCoupon()
+    {
+        return $this->result($this->carts->coupon(null));
     }
 
     public function clearCart()
     {
-        $error = $this->cartRepo->clearCart();
-        if ($error === null) {
-            return response()->json(['messages' => 'cart.removeitem.success'], 200);
-        }
+        $this->carts->clearCart();
 
-        return response()->json([
-            'messages' => 'cart.removeitem.failed',
-            'error' => $error->original['error'],
-        ], 500);
+        return response()->noContent();
     }
-}
+
+    public function cart(User $user)
+    {
+        $cart = Cart::where('user_id', $user->id)->first();
+
+        return $cart ? $this->carts->quote($cart) : ['items' => [], 'total_price' => 0, 'discounted_price' => 0, 'after_item_discounts' => 0, 'coupon' => null, 'coupon_discount' => 0, 'final_price' => 0];
+    }}

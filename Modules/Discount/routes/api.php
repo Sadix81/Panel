@@ -5,9 +5,9 @@ use Modules\Discount\Http\Controllers\DiscountController;
 
 Route::prefix('/v1/discount')->middleware('auth:api')->group(function () {
     // Route::resource('/' , DiscountController::class)->parameters([''=>'discount']);
-    Route::get('/', [DiscountController::class, 'index']);
-    Route::post('/', [DiscountController::class, 'store']);
-    Route::get('/{discount}', [DiscountController::class, 'show']);
-    Route::put('/{discount}', [DiscountController::class, 'update']);
-    Route::delete('/{discount}', [DiscountController::class, 'destroy']);
+    Route::get('/', [DiscountController::class, 'index'])->can('discounts.manage');
+    Route::post('/', [DiscountController::class, 'store'])->can('discounts.manage');
+    Route::get('/{discount}', [DiscountController::class, 'show'])->can('discounts.manage');
+    Route::put('/{discount}', [DiscountController::class, 'update'])->can('discounts.manage');
+    Route::delete('/{discount}', [DiscountController::class, 'destroy'])->can('discounts.manage');
 });

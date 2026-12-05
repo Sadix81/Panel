@@ -8,7 +8,7 @@ Route::prefix('/v1/comment/')->middleware('auth:api')->group(function () {
     Route::get('/{comment}', [CommentController::class, 'show']);
     Route::post('/', [CommentController::class, 'store']);
     Route::post('/replay/{comment}', [CommentController::class, 'replay']);
-    Route::put('/{comment}', [CommentController::class, 'update']);
-    Route::delete('/{comment}', [CommentController::class, 'destroy']);
+    Route::put('/{comment}', [CommentController::class, 'update'])->can('comments.update');
+    Route::delete('/{comment}', [CommentController::class, 'destroy'])->can('comments.delete');
 
 });

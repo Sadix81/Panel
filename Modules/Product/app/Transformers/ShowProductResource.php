@@ -12,7 +12,16 @@ class ShowProductResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $campaign = \Modules\Promotion\Models\Promotion::where('status', true)->first();
+        $variants = $this->properties->map(fn ($v) => [
+            ...$v->only(['id','price','quantity','color_id','size_id','material_id','weight_id','type','amount']),
+            'payable_price' => \Modules\Product\Services\Pricing::unit($v, $campaign),
+        ]);
         return [
+            'variants' => $variants,
+            'stock_quantity' => (int) $variants->sum('quantity'),
+            'in_stock' => (bool) $this->status && $variants->contains(fn ($variant) => $variant['quantity'] > 0),
+            'stock_refreshed_at' => $this->stock_refreshed_at,
             'id' => $this->id,
             'name' => $this->name,
             'code' => $this->code,
@@ -41,7 +50,7 @@ class ShowProductResource extends JsonResource
             })->unique()->values(),
             'type' => $this->properties->pluck('type')->unique()->values(),
             'amount' => $this->properties->pluck('amount')->unique()->values(),
-            'discounted_price' => $this->properties->pluck('discounted_price')->unique()->values(),
+            'discounted_price' => $campaign ? $variants->pluck('payable_price')->unique()->values() : $this->properties->pluck('discounted_price')->unique()->values(),
             // 'quantity' => $this->properties->pluck('quantity')->unique()->values(), //تعداد کمتر از شیش تا رو نشون بده روی بنر
         ];
     }

@@ -12,8 +12,8 @@ class UpdateWeightRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'title' => ['required', 'string', 'max:20', 'unique:weights'],
-            'weight_value' => ['required', 'numeric'],
+            'title' => ['required', 'string', 'max:20', \Illuminate\Validation\Rule::unique('weights')->ignore($this->route('weight'))],
+            'weight_value' => ['sometimes', 'numeric', 'min:0'],
         ];
     }
 
