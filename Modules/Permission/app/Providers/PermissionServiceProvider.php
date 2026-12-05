@@ -3,7 +3,9 @@
 namespace Modules\Permission\Providers;
 
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use Modules\Permission\Console\CreateAdmin;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -21,6 +23,7 @@ class PermissionServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Gate::before(fn ($user, $ability) => $user->hasRole('SuperAdmin', 'api') ? true : null);
         $this->registerCommands();
         $this->registerCommandSchedules();
         $this->registerTranslations();
@@ -43,7 +46,7 @@ class PermissionServiceProvider extends ServiceProvider
      */
     protected function registerCommands(): void
     {
-        // $this->commands([]);
+        $this->commands([CreateAdmin::class]);
     }
 
     /**

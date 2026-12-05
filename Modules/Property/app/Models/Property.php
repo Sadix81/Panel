@@ -20,6 +20,7 @@ class Property extends Model
     use HasFactory;
 
     protected $fillable = [
+        'active',
         'price',
         'quantity',
         'product_id',
@@ -38,7 +39,7 @@ class Property extends Model
 
     public function products()
     {
-        return $this->belongsTo(Product::class);
+        return $this->belongsTo(Product::class, 'product_id')->withTrashed();
     }
 
     public function category()

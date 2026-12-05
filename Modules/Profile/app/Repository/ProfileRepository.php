@@ -107,8 +107,9 @@ class ProfileRepository implements ProfileRepositoryInterface
             return 'عدم دسترسی کاربر';
         }
 
-        $user->update([
-            'password' => password_hash($request->newpassword, PASSWORD_DEFAULT),
-        ]);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($user, $request) {
+            $user->update(['password' => $request->newpassword]);
+            \Modules\Auth\Services\AccountChallenges::revoke($user);
+        });
     }
 }

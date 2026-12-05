@@ -15,7 +15,12 @@ use Modules\Rating\Models\Rate;
 
 class Product extends Model
 {
-    use HasFactory;
+    use HasFactory, \Illuminate\Database\Eloquent\SoftDeletes;
+
+    protected $casts = [
+        'stock_quantity' => 'integer',
+        'stock_refreshed_at' => 'datetime',
+    ];
 
     protected $fillable = [
         'name',
@@ -32,7 +37,7 @@ class Product extends Model
 
     public function properties()
     {
-        return $this->hasMany(Property::class);
+        return $this->hasMany(Property::class)->where('active', true);
     }
 
     public function comments()
