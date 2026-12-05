@@ -7,18 +7,13 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Passport\HasApiTokens;
-use Modules\Cart\Models\Cart;
-use Modules\Comment\Models\Comment;
-use Modules\Favorite\Models\Favorite;
-use Modules\Otp\Models\Otp;
-use Modules\Rating\Models\Rate;
 use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
     use HasApiTokens, HasFactory, HasRoles, Notifiable;
-    //  HasRoles;
+    protected $guard_name = 'api';
 
     /**
      * The attributes that are mass assignable.
@@ -64,28 +59,4 @@ class User extends Authenticatable
         ];
     }
 
-    public function otps()
-    {
-        return $this->hasMany(Otp::class);
-    }
-
-    public function comments()
-    {
-        return $this->hasMany(Comment::class);
-    }
-
-    public function favorites()
-    {
-        return $this->hasMany(Favorite::class);
-    }
-
-    public function cart()
-    {
-        return $this->hasOne(Cart::class);
-    }
-
-    public function rates()
-    {
-        return $this->hasMany(Rate::class);
-    }
 }
