@@ -2,302 +2,180 @@
 
 namespace Modules\Cart\Repository\Cart;
 
-use Illuminate\Support\Facades\Auth;
+use App\Models\User;
+use Modules\Discount\Services\CartCoupon;
+use Modules\Product\Services\Pricing;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Modules\Cart\Models\Cart;
+use Modules\Discount\Models\Discount;
+use Modules\Promotion\Models\Promotion;
 use Modules\Property\Models\Property;
 
 class CartRepository implements CartRepositoryInterface
 {
-    public function create_cart()
+    private function owned(bool $create = false): ?Cart
     {
-        $auth = Auth::id();
-
-        $cart = Cart::where('user_id', $auth)->first();
-        if ($cart) {
-            return response()->json(['message' => 'سبد خرید قبلاً ایجاد شده است.'], 200);
+        if ($user = request()->user('api')) {
+            User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $owner = ['user_id' => $user->id];
+        } else {
+            $cookie = request()->cookie('panel_cart');
+            try {
+                $uuid = $cookie ? Crypt::decryptString($cookie) : null;
+            } catch (\Illuminate\Contracts\Encryption\DecryptException) {
+                $uuid = null;
+            }
+            if (! $uuid && ! $create) {
+                return null;
+            }
+            $uuid ??= (string) Str::uuid();
+            $owner = ['uuid' => $uuid, 'user_id' => null];
+            request()->attributes->set('cart_cookie', Crypt::encryptString($uuid));
         }
+        $query = Cart::where($owner)->orderBy('id')->lockForUpdate();
 
-        Cart::create([
-            'user_id' => $auth,
-        ]);
+        return $query->first() ?? ($create ? Cart::create($owner) : null);
     }
 
     public function index()
     {
-        $auth = null;
-        $user = Auth::guard('api')->user();
-        if ($user) {
-            $auth = $user->id;
+        return DB::transaction(function () {
+            $cart = $this->owned();
+
+            return $cart ? collect([$this->refreshTotals($cart)]) : collect();
+        });
+    }
+
+    public function create_cart()
+    {
+        return DB::transaction(fn () => $this->refreshTotals($this->owned(true)));
+    }
+
+    public function quote(Cart $cart, bool $lock = false): array
+    {
+        $items = $cart->cartItems()->orderBy('property_id')->get();
+        $query = Property::with(['products', 'color', 'size', 'material', 'weight'])->whereIn('id', $items->pluck('property_id'))->orderBy('id');
+        $variants = ($lock ? $query->lockForUpdate() : $query)->get()->keyBy('id');
+        $campaign = Promotion::where('status', true)->first();
+        $lines = [];
+        foreach ($items as $item) {
+            $v = $variants->get($item->property_id);
+            if (! $v) {
+                continue;
+            }
+            $unit = Pricing::unit($v, $campaign);
+            $lines[] = [
+                'product_id' => $item->product_id, 'property_id' => $v->id, 'name' => $v->products->name,
+                'code' => $v->products->code, 'color' => $v->color?->name, 'size' => $v->size?->title,
+                'material' => $v->material?->title, 'weight' => $v->weight?->title,
+                'quantity' => (int) $item->quantity, 'unit_price' => (int) round($v->price), 'unit_payable' => $unit,
+                'discount_type' => $campaign?->type ?? $v->type, 'discount_amount' => $campaign?->amount ?? $v->amount,
+                'available' => $v->active && $v->products->status && $v->quantity >= $item->quantity,
+                'line_total' => $unit * $item->quantity,
+            ];
+        }
+        $gross = 0;
+        $payable = 0;
+        foreach ($lines as $line) {
+            $base = $line['unit_price'] * $line['quantity'];
+            if ($gross > PHP_INT_MAX - $base) {
+                throw ValidationException::withMessages(['quantity' => 'جمع سبد از محدوده عددی مجاز بیشتر است.']);
+            }
+            $gross += $base;
+            $payable += $line['line_total'];
+        }
+        $coupon = $cart->coupon_id ? CartCoupon::describe(Discount::find($cart->coupon_id), $payable) : null;
+
+        return ['items' => $lines, 'total_price' => $gross, 'discounted_price' => $gross - $payable,
+            'after_item_discounts' => $payable, 'coupon' => $coupon, 'coupon_discount' => $coupon['saved_rials'] ?? 0,
+            'final_price' => $payable - ($coupon['saved_rials'] ?? 0)];
+    }
+
+    private function refreshTotals(Cart $cart): Cart
+    {
+        $quote = $this->quote($cart);
+        $cart->update(\Illuminate\Support\Arr::only($quote, ['total_price', 'discounted_price', 'final_price']));
+        foreach (['items', 'coupon', 'coupon_discount', 'after_item_discounts'] as $field) {
+            $cart->setAttribute($field, $quote[$field]);
         }
 
-        $guestCartId = null;
-        if (! $auth) {
-            $guestCartId = $_COOKIE['uuid'];
-        }
-
-        $carts = Cart::where('user_id', $auth)
-            ->orWhere('uuid', $guestCartId)
-            ->whereHas('cartItems')
-            ->get();
-
-        return $carts;
+        return $cart;
     }
 
     public function addToCart($request)
     {
-        $auth = null;
-        $user = Auth::guard('api')->user();
-        // Check if the user is authenticated
-        if ($user) {
-            $auth = $user->id;
-        }
-
-        $guestCartId = null;
-        $total_price = 0;
-        $discounted_price = 0;
-        $final_price = 0;
-
-        if (! $auth) {
-            if (! isset($_COOKIE['uuid'])) {
-                $guestCartId = Str::uuid()->toString();
-                setcookie('uuid', $guestCartId, time() + (86400 * 30), '/'); // 30 days
-            } else {
-                $guestCartId = $_COOKIE['uuid'];
-            }
-
-            $cart = Cart::where('uuid', $guestCartId)->first();
-        }
-
-        if ($auth) {
-            $cart = Cart::where('user_id', $auth)->first();
-        }
-
-        if (! $cart) {
-            $cart = Cart::create([
-                'user_id' => $auth,
-                'uuid' => $guestCartId ?? null, // ذخیره uuid در صورت مهمان
-            ]);
-        }
-
-        $cart_id = $cart->id;
-
-        $property = Property::where('product_id', $request->product_id)
-            ->where('color_id', $request->color_id)
-            ->where('size_id', $request->size_id)
-            ->first();
-
-        if (! $property) {
-            return response()->json(['error' => '.محصول مورد نظر یافت نشد'], 404);
-        }
-
-        if ($property->quantity < $request->quantity) {
-            return response()->json(['error' => '.مفدار مورد نظر موجود نمی باشد'], 400);
-        }
-
-        DB::beginTransaction();
-
-        try {
-            $cartItem = $cart->cartItems()->where('property_id', $property->id)->first();
-            if ($cartItem) {
-                $newQuantity = $cartItem->quantity = $request->quantity;
-                if ($newQuantity < 0) {
-                    return response()->json(['error' => '.مقدار نمی‌تواند منفی باشد'], 400);
-                }
-                if ($newQuantity > $property->quantity) {
-                    return response()->json(['error' => '.مفدار مورد نظر موجود نمی باشد'], 400);
-                }
-                $cartItem->save();
-            } else {
-                $cart->cartItems()->create([
-                    'property_id' => $property->id,
-                    'product_id' => $property->product_id,
-                    'quantity' => $request->quantity,
-                    'cart_id' => $cart_id,
-                ]);
-            }
-
-            foreach ($cart->cartItems as $item) {
-                $property = Property::find($item->property_id);
-                if ($property->discounted_price) {
-                    $discounted_price += $property->discounted_price * $item->quantity;
-                }
-                $total_price += $property->price * $item->quantity;
-            }
-            $final_price = $total_price - $discounted_price;
-            $cart->update([
-                'total_price' => $total_price,
-                'discounted_price' => $discounted_price,
-                'final_price' => $final_price,
-            ]);
-
-            DB::commit();
-        } catch (\Throwable $th) {
-            DB::rollBack(); // Rollback the transaction if there's an error
-            Log::error('Error adding product to cart: '.$th->getMessage());
-
-            return response()->json(['error' => $th->getMessage()], 500);
-        }
+        return $this->setQuantity($request, true);
     }
 
     public function updateCartQuantity($request)
     {
-        $auth = null;
-        $user = Auth::guard('api')->user();
-        if ($user) {
-            $auth = $user->id;
-        }
+        return $this->setQuantity($request, false);
+    }
 
-        $guestCartId = null;
-        $discounted_price = 0;
-        $total_price = 0;
-
-        if (! $auth) {
-            $guestCartId = $_COOKIE['uuid'];
-            if ($guestCartId) {
-                $cart = Cart::where('uuid', $guestCartId)->first();
-            }
-        } else {
-            $cart = Cart::where('user_id', $auth)->first();
-        }
-
-        $property = Property::where('product_id', $request->product_id)
-            ->where('color_id', $request->color_id)
-            ->where('size_id', $request->size_id)
-            ->first();
-
-        if (! $property) {
-            return response()->json(['error' => '.محصول مورد نظر یافت نشد'], 404);
-        }
-
-        if ($property->quantity < $request->quantity) {
-            return response()->json(['error' => '.مفدار مورد نظر موجود نمی باشد'], 400);
-        }
-
-        try {
-            $cartItem = $cart->cartItems()->where('property_id', $property->id)->first();
-            if ($cartItem) {
-                $newQuantity = $cartItem->quantity = $request->quantity;
-                if ($newQuantity < 0) {
-                    return response()->json(['error' => '.مقدار نمی‌تواند منفی باشد'], 400);
+    private function setQuantity($request, bool $create)
+    {
+        return DB::transaction(function () use ($request, $create) {
+            $cart = $this->owned($create);
+            abort_unless($cart, 404);
+            $query = Property::where('active', true)->whereHas('products', fn ($q) => $q->where('status', true));
+            if ($request->filled('property_id')) {
+                $query->whereKey($request->property_id);
+                if ($request->filled('product_id')) {
+                    $query->where('product_id', $request->product_id);
                 }
-                if ($newQuantity > $property->quantity) {
-                    return response()->json(['error' => '.مفدار مورد نظر موجود نمی باشد'], 400);
-                }
-                $cartItem->save();
+            } else {
+                $query->where('product_id', $request->product_id)->where('color_id', $request->color_id)->where('size_id', $request->size_id);
             }
-
-            foreach ($cart->cartItems as $item) {
-                $property = Property::find($item->property_id);
-                if ($property->discounted_price) {
-                    $discounted_price += $property->discounted_price * $item->quantity;
-                }
-                $total_price += $property->price * $item->quantity;
+            $matches = $query->limit(2)->lockForUpdate()->get();
+            if ($matches->count() !== 1) {
+                throw ValidationException::withMessages(['property_id' => 'یک تنوع مشخص و فعال انتخاب کنید.']);
             }
-            $final_price = $total_price - $discounted_price;
+            $variant = $matches->first();
+            abort_if($variant->quantity < $request->quantity, 409, 'موجودی کافی نیست.');
+            $line = $cart->cartItems()->firstOrNew(['property_id' => $variant->id]);
+            abort_if(! $create && ! $line->exists, 404);
+            $line->fill(['product_id' => $variant->product_id, 'quantity' => $request->quantity])->save();
 
-            $cart->update([
-                'total_price' => $total_price,
-                'discounted_price' => $discounted_price,
-                'final_price' => $final_price,
-            ]);
-        } catch (\Throwable $th) {
-            DB::rollBack();
-            Log::error('Error adding product to cart: '.$th->getMessage());
-
-            return response()->json(['error' => $th->getMessage()], 500);
-        }
+            return $this->refreshTotals($cart);
+        }, 3);
     }
 
     public function removeProduct($request)
     {
-        $auth = null;
-        $user = Auth::guard('api')->user();
-        if ($user) {
-            $auth = $user->id;
-        }
+        return DB::transaction(function () use ($request) {
+            $cart = $this->owned();
+            abort_unless($cart, 404);
+            $cart->cartItems()->where('property_id', $request->property_id)->delete();
 
-        $guestCartId = null;
-        $discounted_price = 0;
-        $total_price = 0;
+            return $this->refreshTotals($cart);
+        });
+    }
 
-        if (! $auth) {
-            $guestCartId = $_COOKIE['uuid'];
-            if ($guestCartId) {
-                $cart = Cart::where('uuid', $guestCartId)->first();
-            }
-        } else {
-            $cart = Cart::where('user_id', $auth)->first();
-        }
+    public function coupon(?int $id): Cart
+    {
+        return DB::transaction(function () use ($id) {
+            $cart = $this->owned();
+            abort_unless($cart, 404);
+            $cart->coupon_id = $id;
+            $quote = $this->quote($cart);
+            CartCoupon::requireEligible($quote['coupon']);
+            $cart->save();
 
-        $properties = $cart->cartItems()->pluck('property_id')->toArray();
-
-        try {
-            $item = $request->property_id;
-            if (in_array($item, $properties)) {
-
-                $cart->cartItems()->where('property_id', $item)->delete();
-
-                foreach ($cart->cartItems as $item) {
-                    $property = Property::find($item->property_id);
-                    if ($property->discounted_price) {
-                        $discounted_price += $property->discounted_price * $item->quantity;
-                    }
-                    $total_price += $property->price * $item->quantity;
-                }
-                $final_price = $total_price - $discounted_price;
-
-                $cart->update([
-                    'total_price' => $total_price,
-                    'discounted_price' => $discounted_price,
-                    'final_price' => $final_price,
-                ]);
-            }
-        } catch (\Throwable $th) {
-            DB::rollBack();
-            Log::error('Error adding product to cart: '.$th->getMessage());
-
-            return response()->json(['error' => $th->getMessage()], 500);
-        }
+            return $this->refreshTotals($cart);
+        });
     }
 
     public function clearCart()
     {
-        $auth = null;
-        $user = Auth::guard('api')->user();
-        if ($user) {
-            $auth = $user->id;
-        }
-
-        $guestCartId = null;
-
-        if (! $auth) {
-            $guestCartId = $_COOKIE['uuid'];
-            if ($guestCartId) {
-                $cart = Cart::where('uuid', $guestCartId)->first();
-            }
-        } else {
-            $cart = Cart::where('user_id', $auth)->first();
-        }
-
-        $items = $cart->cartItems()->get();
-        try {
-            if ($items) {
+        return DB::transaction(function () {
+            if ($cart = $this->owned()) {
+                $cart->coupon_id = null;
                 $cart->cartItems()->delete();
-
-                $cart->update([
-                    'total_price' => 0,
-                    'discounted_price' => 0,
-                    'final_price' => 0,
-                ]);
+                $this->refreshTotals($cart);
             }
-        } catch (\Throwable $th) {
-            DB::rollBack();
-            Log::error('Error adding product to cart: '.$th->getMessage());
-
-            return response()->json(['error' => $th->getMessage()], 500);
-        }
+        });
     }
 }
