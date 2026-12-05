@@ -13,8 +13,8 @@ class DiscountallProductRequest extends FormRequest
     {
         return [
             'status' => ['required', 'in:0,1'],
-            'type' => ['nullable', 'in:percentage,fixed'],
-            'amount' => ['nullable', 'numeric', 'gt:0'],
+            'type' => ['required_if:status,1', 'nullable', 'in:percentage,fixed'],
+            'amount' => ['required_if:status,1', 'nullable', $this->type === 'fixed' ? 'integer' : 'numeric', 'decimal:0,2', 'max:99000000000', 'gt:0'],
         ];
     }
 

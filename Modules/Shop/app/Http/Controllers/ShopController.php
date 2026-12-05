@@ -18,6 +18,18 @@ class ShopController extends Controller
         $this->shopRepo = $shopRepository;
     }
 
+    public function store(UpdateShopRequest $request)
+    {
+        abort_if(Shop::exists(), 409);
+        $timestamp = now();
+        $created = \Illuminate\Support\Facades\DB::table('shops')->insertOrIgnore([
+            ...$request->validated(), 'id' => 1, 'created_at' => $timestamp, 'updated_at' => $timestamp,
+        ]);
+        abort_unless($created, 409);
+
+        return (new IndexShopResource(Shop::findOrFail(1)))->response()->setStatusCode(201);
+    }
+
     public function index()
     {
         $user = Auth::user();

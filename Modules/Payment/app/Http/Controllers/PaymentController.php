@@ -2,64 +2,21 @@
 
 namespace Modules\Payment\Http\Controllers;
 
-use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Modules\Order\Models\Order;
+use Modules\Order\Services\OrderService;
+use Modules\Payment\Services\PaymentVerifier;
 
-class PaymentController extends Controller
+class PaymentController
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    public function verify(Request $request, Order $order, OrderService $service)
     {
-        return view('payment::index');
-    }
+        abort_unless(app()->bound(PaymentVerifier::class), 503, 'درگاه پرداخت هنوز متصل نشده است.');
+        $data = $request->validate(['provider_token' => 'required|string|max:255']);
+        $receipt = app(PaymentVerifier::class)->verify($order, $data['provider_token']);
+        $result = $service->settle($order, $receipt);
+        $outcome = $result->receipts()->where('reference', $receipt->reference)->value('outcome');
 
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create()
-    {
-        return view('payment::create');
-    }
-
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request)
-    {
-        //
-    }
-
-    /**
-     * Show the specified resource.
-     */
-    public function show($id)
-    {
-        return view('payment::show');
-    }
-
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit($id)
-    {
-        return view('payment::edit');
-    }
-
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, $id)
-    {
-        //
-    }
-
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy($id)
-    {
-        //
+        return response()->json(['number' => $result->number, 'status' => $result->status, 'payment_outcome' => $outcome], $outcome === 'paid' ? 200 : 409);
     }
 }
