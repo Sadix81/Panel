@@ -1,0 +1,9 @@
+{
+    "name": "nwidart/central",
+    "description": "",
+    "autoload": {
+        "psr-4": {
+            "Modules\\Central\\": "app/"
+        }
+    }
+}

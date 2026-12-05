@@ -15,12 +15,15 @@
     "Cart": true,
     "Faq": true,
     "ForgotPassword": true,
-    "Invoice": true,
     "Payment": true,
     "Rating": true,
     "Permission": true,
     "Slider": true,
     "Shop": true,
     "Weight": true,
-    "Material": true
+    "Material": true,
+    "Order": true,
+    "Invoice": true,
+    "Ticket": true,
+    "Central": true
 }

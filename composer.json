@@ -7,10 +7,12 @@
     "license": "MIT",
     "require": {
         "php": "^8.2",
-        "laravel/framework": "^11.31",
+        "ext-intl": "*",
+        "laravel/framework": "~12.0",
         "laravel/passport": "^12.4",
         "laravel/tinker": "^2.9",
-        "nwidart/laravel-modules": "^11.1",
+        "mpdf/mpdf": "~8.2",
+        "nwidart/laravel-modules": "~12.0",
         "spatie/laravel-permission": "^6.16"
     },
     "require-dev": {
