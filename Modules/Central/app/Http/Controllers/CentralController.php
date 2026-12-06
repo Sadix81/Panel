@@ -46,13 +46,19 @@ class CentralController
 
     public function index()
     {
-        $reports = DB::table('installation_reports')->get()->keyBy('installation');
+        $ids = collect(array_keys(config('installations.stores')));
+        $limit = \App\Support\PanelList::limit();
+        $page = \Illuminate\Pagination\Paginator::resolveCurrentPage();
+        $selection = $ids->forPage($page, $limit);
+        $reports = DB::table('installation_reports')->whereIn('installation', $selection)->get()->keyBy('installation');
 
-        return ['data' => collect(array_keys(config('installations.stores')))->map(function ($id) use ($reports) {
+        $items = $selection->map(function ($id) use ($reports) {
             $row = $reports->get($id);
 
             return ['installation' => $id, 'synced_at' => $row?->synced_at, 'report' => $row ? json_decode($row->report, true) : null];
-        })->values()];
+        })->values();
+
+        return new \Illuminate\Pagination\LengthAwarePaginator($items, $ids->count(), $limit, $page);
     }
 
     public function change(Request $request, string $installation, int $admin)

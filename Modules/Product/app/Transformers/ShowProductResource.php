@@ -12,7 +12,7 @@ class ShowProductResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $campaign = \Modules\Promotion\Models\Promotion::where('status', true)->first();
+        $campaign = \Modules\Promotion\Models\Promotion::active()->first();
         $variants = $this->properties->map(fn ($v) => [
             ...$v->only(['id','price','quantity','color_id','size_id','material_id','weight_id','type','amount']),
             'payable_price' => \Modules\Product\Services\Pricing::unit($v, $campaign),
@@ -23,6 +23,7 @@ class ShowProductResource extends JsonResource
             'in_stock' => (bool) $this->status && $variants->contains(fn ($variant) => $variant['quantity'] > 0),
             'stock_refreshed_at' => $this->stock_refreshed_at,
             'id' => $this->id,
+            'has_open_cart_items' => $this->when($request->user('api')?->can('products.delete'), (bool) $this->has_open_cart_items),
             'name' => $this->name,
             'code' => $this->code,
             'thumbnail' => $this->thumbnail ? $this->thumbnail : null, // تولید آدرس کامل عکس

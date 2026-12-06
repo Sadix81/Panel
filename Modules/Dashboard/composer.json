@@ -1,0 +1,9 @@
+{
+    "name": "nwidart/dashboard",
+    "description": "",
+    "autoload": {
+        "psr-4": {
+            "Modules\\Dashboard\\": "app/"
+        }
+    }
+}

@@ -3,7 +3,9 @@
 namespace Modules\Profile\Repository;
 
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class ProfileRepository implements ProfileRepositoryInterface
 {
@@ -15,7 +17,8 @@ class ProfileRepository implements ProfileRepositoryInterface
         if ($request->hasFile('avatar')) {
             $file = $request->file('avatar');
             $mimeType = $file->getMimeType();
-            $image_name = time() . '-' . $file->getClientOriginalName();
+            File::ensureDirectoryExists(public_path('images/profile'));
+            $image_name = Str::uuid().'.'.$file->extension();
 
             switch ($mimeType) {
                 case 'image/jpeg':

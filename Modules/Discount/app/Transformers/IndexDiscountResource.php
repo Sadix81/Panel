@@ -16,7 +16,7 @@ class IndexDiscountResource extends JsonResource
             'id' => $this->id,
             'discountname' => $this->name,
             'type' => $this->type,
-            // 'amount' => $this->amount,
+            'amount' => $this->amount,
             // 'minimum_purchase' => $this->minimum_purchase,
             'start_date' => $this->start_date,
             'end_date' => $this->end_date,

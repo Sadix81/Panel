@@ -7,7 +7,7 @@ td { padding: 6pt; border-bottom: 1px solid #d9e2de }
 .total { background: #e7efeb; font-weight: bold }
 </style>
 <h1>فاکتور فروش</h1>
-<p>شماره فاکتور {{ $order->id }} &nbsp; | &nbsp; تاریخ پرداخت {{ $date }}</p>
+<p>شماره فاکتور {{ $order->invoice_number_display }} &nbsp; | &nbsp; تاریخ پرداخت {{ $date }}</p>
 <table><tr><th>فروشنده</th><th>خریدار</th></tr><tr>
 <td>{{ $order->seller['name'] ?? '—' }}<br>{{ $order->seller['address'] ?? '' }}<br>{{ $order->seller['telephone'] ?? '' }}</td>
 <td>{{ $order->buyer['username'] }} {{ $order->buyer['lastname'] }}<br>{{ $order->buyer['address'] ?? '' }}<br>{{ $order->buyer['mobile'] }}</td>
