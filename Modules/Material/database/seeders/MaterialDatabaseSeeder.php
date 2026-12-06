@@ -7,21 +7,10 @@ use Modules\Material\Models\Material;
 
 class MaterialDatabaseSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
-        $material = [
-            ['title' => 'طلا'],
-            ['title' => 'نقره'],
-            ['title' => 'برنز'],
-            ['title' => 'جیوه'],
-            ['title' => 'آهن'],
-            ['title' => 'پارچه'],
-            ['title' => 'ابریشم'],
-        ];
-
-        Material::insert($material);
+        foreach (['پنبه', 'جین', 'کتان'] as $title) {
+            Material::firstOrCreate(['title' => $title]);
+        }
     }
 }

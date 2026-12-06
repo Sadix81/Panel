@@ -19,7 +19,7 @@ class CommentRepository implements CommentRepositoryInterface
         ];
 
         $comment = Comment::where(function ($query) use ($req) {
-            if (! Auth::user()->can('comments.update')) {
+            if (! Auth::user()->canAny(['comments.update', 'comments.delete'])) {
                 $query->where(fn ($q) => $q->where('status', 1)->orWhere('user_id', Auth::id()));
             }
             if ($req['search']) {

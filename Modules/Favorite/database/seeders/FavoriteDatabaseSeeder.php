@@ -3,20 +3,19 @@
 namespace Modules\Favorite\Database\Seeders;
 
 use Illuminate\Database\Seeder;
+use Modules\Auth\Database\Seeders\DemoBuyerSeeder;
 use Modules\Favorite\Models\Favorite;
+use Modules\Product\Models\Product;
 
 class FavoriteDatabaseSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
-        for ($i = 0; $i <= 6; $i++) {
-            Favorite::create([
-                'user_id' => rand(1, 2),
-                'product_id' => rand(1, 6),
-            ]);
+        $products = Product::where('code', 'like', 'DEMO-%')->orderBy('code')->limit(25)->pluck('id');
+        foreach (DemoBuyerSeeder::buyers() as $index => $buyer) {
+            foreach ($products->slice($index * 4, 4) as $productId) {
+                Favorite::firstOrCreate(['user_id' => $buyer->id, 'product_id' => $productId]);
+            }
         }
     }
 }

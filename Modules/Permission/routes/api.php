@@ -9,7 +9,10 @@ Route::post('auth/user/invitations/accept', [StaffController::class, 'accept'])-
 
 Route::prefix('v1')->middleware(['auth:api', 'throttle:60,1,panel'])->group(function () {
     Route::get('me', fn (Request $r) => ['user' => $r->user(), 'roles' => $r->user()->getRoleNames(),
-        'permissions' => $r->user()->hasRole('SuperAdmin') ? config('panel.permissions') : $r->user()->getAllPermissions()->pluck('name')]);
+        'permissions' => $r->user()->hasRole('SuperAdmin') ? config('panel.permissions') : $r->user()->getAllPermissions()->pluck('name'),
+        'installation_mode' => config('installations.mode'),
+        'commerce_enabled' => config('panel.commerce') && config('installations.mode') === 'store',
+    ]);
     Route::patch('me/admin-account', [StaffController::class, 'self'])->middleware('throttle:5,1,credentials');
     Route::get('admin/staff', [StaffController::class, 'index'])->can('staff.manage');
     Route::get('admin/roles', [StaffController::class, 'roles'])->can('staff.manage');

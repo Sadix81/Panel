@@ -3,6 +3,7 @@
 namespace Modules\Material\Repository;
 
 use Modules\Material\Models\Material;
+use Modules\Property\Models\Property;
 
 class MaterialRepository implements MaterialRepositoryInterface
 {
@@ -28,7 +29,7 @@ class MaterialRepository implements MaterialRepositoryInterface
 
     public function store($request)
     {
-        Material::create([
+        return Material::create([
             'title' => $request->title,
         ]);
     }
@@ -48,6 +49,7 @@ class MaterialRepository implements MaterialRepositoryInterface
         if (! $material) {
             return response()->json(['message' => __('messages.material.not_found')], 404);
         }
+        abort_if(Property::where('material_id', $material->id)->exists(), 409, 'این ویژگی به یک تنوع محصول متصل است.');
         $material->delete();
     }
 }

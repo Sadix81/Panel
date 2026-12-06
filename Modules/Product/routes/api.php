@@ -17,4 +17,5 @@ Route::prefix('/v1/product/')->middleware('auth:api')->group(function () {
 
 Route::prefix('v1')->middleware(['auth:api', 'throttle:60,1,panel'])->group(function () {
     Route::get('catalog', fn () => IndexProductResource::collection(Product::where('status', true)->with('properties')->paginate(25)));
+    Route::get('product-options', [ProductController::class, 'options']);
 });

@@ -61,12 +61,12 @@ class ProfileController extends Controller
 
         // check if our current pass is correct or not
         if (! password_verify($request->currentpassword, $user->password)) {
-            return response()->json(['message' => 'رمز وارد شده نادرست است']);
+            return response()->json(['message' => 'رمز وارد شده نادرست است'], 422);
         }
 
         // check if the new password isnt similar with current one
         if ($request->newpassword === $request->currentpassword) {
-            return response()->json(['message' => 'رمز جدید باید متفاوت از پسورد فعلی باشد']);
+            return response()->json(['message' => 'رمز جدید باید متفاوت از پسورد فعلی باشد'], 422);
         }
 
         $error = $this->profileRepo->change_password($request);

@@ -39,13 +39,17 @@ class CategoryController extends Controller
             return response()->json(['message' => __('messages.user.Inaccessibility')], 401);
         }
 
-        $error = $this->categoryRepo->store($request);
+        $category = $this->categoryRepo->store($request);
 
-        if ($error === null) {
-            return response()->json(['message' => __('messages.category.store.success', ['name' => $request->name])], 201);
-        }
+        return response()->json([
+            'message' => 'دسته‌بندی ایجاد شد.',
+            'data' => new ShowCategoryResource($category),
+        ], 201);
+    }
 
-        return response()->json(['message' => __('messages.category.store.failed', ['name' => $request->name])], 500);
+    public function options()
+    {
+        return Category::orderBy('name')->get(['id', 'name', 'parent_id']);
     }
 
     public function show(Category $category)
@@ -68,16 +72,9 @@ class CategoryController extends Controller
             return response()->json(['message' => __('messages.user.Inaccessibility')], 401);
         }
 
-        if ((int) $request->parent_id === $category->id) {
-            return response()->json(['message' => __('messages.category.update.parent_id.failed')], 400);
-        }
+        $category = $this->categoryRepo->update($category, $request);
 
-        $error = $this->categoryRepo->update($category, $request);
-        if ($error === null) {
-            return response()->json(['message' => __('messages.category.update.success', ['name' => $category->name])], 200);
-        }
-
-        return response()->json(['message' => __('messages.category.update.failed', ['name' => $category->name])], 500);
+        return response()->json(['message' => 'دسته‌بندی به‌روزرسانی شد.', 'data' => new ShowCategoryResource($category)]);
     }
 
     public function remove_category_image(Category $category)

@@ -11,6 +11,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\Cart\Models\Cart;
 use Modules\Discount\Models\Discount;
+use Modules\Order\Services\PanelNotice;
 use Modules\Promotion\Models\Promotion;
 use Modules\Property\Models\Property;
 
@@ -44,8 +45,15 @@ class CartRepository implements CartRepositoryInterface
     {
         return DB::transaction(function () {
             $cart = $this->owned();
+            if (! $cart) {
+                return collect();
+            }
+            $this->refreshTotals($cart);
+            if (! $cart->user_id) {
+                $cart->setAttribute('notices', PanelNotice::guestCartNotices($cart->id));
+            }
 
-            return $cart ? collect([$this->refreshTotals($cart)]) : collect();
+            return collect([$cart]);
         });
     }
 
@@ -63,7 +71,7 @@ class CartRepository implements CartRepositoryInterface
         $lines = [];
         foreach ($items as $item) {
             $v = $variants->get($item->property_id);
-            if (! $v) {
+            if (! $v?->products) {
                 continue;
             }
             $unit = Pricing::unit($v, $campaign);
@@ -103,6 +111,33 @@ class CartRepository implements CartRepositoryInterface
         }
 
         return $cart;
+    }
+
+    public function removeUnavailable(array $variantIds, int $productId, string $name): void
+    {
+        if ($variantIds === []) {
+            return;
+        }
+
+        $cartIds = DB::table('cart_items')->whereIn('property_id', $variantIds)->distinct()->pluck('cart_id');
+        $carts = Cart::whereKey($cartIds)->orderBy('id')->lockForUpdate()->get();
+        $notified = [];
+        $notice = [
+            'product_id' => $productId, 'name' => $name, 'available' => 0,
+            'message' => 'موجودی «'.$name.'» تمام شد و از سبد خرید حذف شد.',
+        ];
+        foreach ($carts as $cart) {
+            if (! $cart->cartItems()->whereIn('property_id', $variantIds)->delete()) {
+                continue;
+            }
+            $this->refreshTotals($cart);
+            if (! $cart->user_id) {
+                PanelNotice::forGuestCart($cart->id, $notice);
+            } elseif (! isset($notified[$cart->user_id])) {
+                PanelNotice::send('stock.unavailable', $notice, null, $cart->user_id);
+                $notified[$cart->user_id] = true;
+            }
+        }
     }
 
     public function addToCart($request)

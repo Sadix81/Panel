@@ -7,20 +7,18 @@ use Modules\Shop\Models\Shop;
 
 class ShopDatabaseSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
-        Shop::create([
-            'name' => 'GhalebYaran',
-            'telephone' => '123456789',
-            'email' => 'GhalebYaran@gmail.com',
-            'country' => 'Iran',
-            'province' => 'Golestan',
-            'city' => 'Gorgan',
-            'address' => 'AAAAAAAAAAA',
-            'codepost' => '1234#232323',
-        ]);
+        if (! Shop::exists()) {
+            Shop::create([
+                'name' => 'فروشگاه نمونه',
+                'email' => 'demo-shop@example.test',
+                'telephone' => '02112345678',
+                'country' => 'ایران',
+                'province' => 'تهران',
+                'city' => 'تهران',
+                'address' => 'نشانی نمونه فروشگاه',
+            ]);
+        }
     }
 }
