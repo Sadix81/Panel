@@ -16,7 +16,10 @@ class PaymentController
         $receipt = app(PaymentVerifier::class)->verify($order, $data['provider_token']);
         $result = $service->settle($order, $receipt);
         $outcome = $result->receipts()->where('reference', $receipt->reference)->value('outcome');
+        $paid = $outcome === 'paid';
 
-        return response()->json(['number' => $result->number, 'status' => $result->status, 'payment_outcome' => $outcome], $outcome === 'paid' ? 200 : 409);
+        return response()->json(['number' => $result->number, 'status' => $result->status, 'payment_outcome' => $outcome,
+            'invoice_number' => $paid ? $result->invoice_number : null,
+            'invoice_number_display' => $paid ? $result->invoice_number_display : null], $paid ? 200 : 409);
     }
 }

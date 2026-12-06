@@ -25,5 +25,6 @@
     "Order": true,
     "Invoice": true,
     "Ticket": true,
-    "Central": true
+    "Central": true,
+    "Dashboard": true
 }

@@ -11,9 +11,10 @@ class FavoriteDatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $products = Product::where('code', 'like', 'DEMO-%')->orderBy('code')->limit(25)->pluck('id');
+        $shared = Product::whereIn('code', ['DEMO-004', 'DEMO-006', 'DEMO-008'])->pluck('id');
+        $products = Product::where('code', 'like', 'DEMO-%')->whereNotIn('id', $shared)->orderBy('code')->limit(15)->pluck('id');
         foreach (DemoBuyerSeeder::buyers() as $index => $buyer) {
-            foreach ($products->slice($index * 4, 4) as $productId) {
+            foreach ($shared->concat($products->slice($index, 1)) as $productId) {
                 Favorite::firstOrCreate(['user_id' => $buyer->id, 'product_id' => $productId]);
             }
         }

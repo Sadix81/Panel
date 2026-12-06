@@ -60,7 +60,7 @@ class CategoryController extends Controller
             return response()->json(['message' => __('messages.user.Inaccessibility')], 401);
         }
 
-        return new ShowCategoryResource($category);
+        return new ShowCategoryResource($category->loadCount('children'));
 
     }
 
@@ -102,7 +102,7 @@ class CategoryController extends Controller
 
         $error = $this->categoryRepo->delete($category);
         if ($error === null) {
-            return response()->json(['message' => __('messages.category.delete.success')], 200);
+            return response()->json(['message' => 'دسته‌بندی حذف شد. زیردسته‌های مستقیم آن بدون والد می‌مانند.'], 200);
         }
 
         return response()->json(['message' => __('messages.category.delete.failed')], 500);

@@ -21,7 +21,7 @@ class CategoryRepository implements CategoryRepositoryInterface
             'search' => 'nullable|string|max:50',
         ]);
 
-        return Category::with('parent')
+        return Category::with('parent')->withCount('children')
             ->when($filters['search'] ?? null, fn ($query, $search) => $query->where('name', 'like', '%'.$search.'%'))
             ->orderBy($filters['sort'] ?? 'updated_at', $filters['order'] ?? 'desc')->paginate($filters['limit'] ?? 25);
     }

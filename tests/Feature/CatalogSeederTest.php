@@ -6,6 +6,7 @@ use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 use Modules\Auth\Database\Seeders\AuthDatabaseSeeder;
 use Modules\Product\Models\Product;
 use Tests\TestCase;
@@ -42,13 +43,20 @@ class CatalogSeederTest extends TestCase
             $this->assertDatabaseCount($table, 3);
         }
 
-        $this->assertDatabaseCount('users', 6);
+        $this->assertDatabaseCount('users', 41);
         $this->assertDatabaseCount('products', 40);
         $this->assertDatabaseCount('properties', 80);
         $this->assertDatabaseCount('favorites', 20);
         $this->assertDatabaseCount('comments', 10);
         $this->assertDatabaseCount('tickets', 5);
-        $this->assertDatabaseCount('payment_receipts', 2);
+        $this->assertDatabaseCount('payment_receipts', 420);
+        $this->assertSame(420, DB::table('orders')->where('status', 'paid')->distinct()->count('invoice_number'));
+        $paidByBuyer = DB::table('orders')->where('status', 'paid')->selectRaw('COUNT(*) as purchases, COUNT(DISTINCT date(paid_at)) as days')
+            ->groupBy('user_id')->get();
+        $this->assertCount(40, $paidByBuyer);
+        $this->assertSame(1, $paidByBuyer->min('purchases'));
+        $this->assertSame(20, $paidByBuyer->max('purchases'));
+        $this->assertGreaterThan(1, $paidByBuyer->max('days'));
         $this->assertDatabaseHas('orders', ['status' => 'pending']);
         $this->assertDatabaseHas('orders', ['status' => 'cancelled']);
         $this->assertTrue(Hash::check('NewLocalPassword123', $admin->refresh()->password));

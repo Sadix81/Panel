@@ -9,9 +9,7 @@ class SliderRepository implements SliderRepositoryInterface
 {
     public function index()
     {
-        $sliders = Slider::all();
-
-        return $sliders;
+        return request()->has('limit') ? Slider::latest('id')->paginate(\App\Support\PanelList::limit()) : Slider::all();
     }
 
     public function store($request)
