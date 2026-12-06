@@ -7,20 +7,10 @@ use Modules\Size\Models\Size;
 
 class SizeDatabaseSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
-        $sizes = [
-            ['title' => 'S'],
-            ['title' => 'M'],
-            ['title' => 'L'],
-            ['title' => 'XL'],
-            ['title' => 'XXL'],
-            ['title' => 'XXXL'],
-        ];
-
-        Size::insert($sizes);
+        foreach (['M', 'L', 'XL'] as $title) {
+            Size::firstOrCreate(['title' => $title]);
+        }
     }
 }

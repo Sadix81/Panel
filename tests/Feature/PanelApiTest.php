@@ -156,11 +156,64 @@ class PanelApiTest extends TestCase
         $this->assertDatabaseHas('rate_products', ['product_id' => $product['id'], 'totalrating' => '4']);
         $employee = $this->user('staff', 'Employee');
         Passport::actingAs($employee);
+        $this->getJson('/api/v1/tickets')->assertOk()->assertJsonPath('data.0.owner_username', 'customer');
         $this->postJson('/api/v1/tickets/'.$ticket.'/messages', ['body' => 'پاسخ'])->assertNoContent();
+        $this->getJson('/api/v1/tickets/'.$ticket)->assertOk()
+            ->assertJsonPath('messages.data.0.author_username', 'customer')
+            ->assertJsonPath('messages.data.1.author_username', 'staff');
         $this->getJson('/api/v1/admin/favorites')->assertForbidden();
         $this->deleteJson('/api/v1/product/'.$product['id'])->assertForbidden();
         Passport::actingAs($admin);
         $this->getJson('/api/v1/admin/users/'.$customer->id.'/favorites')->assertOk()->assertJsonPath('data.0.product.id', $product['id']);
+    }
+
+    public function test_product_removal_preserves_paid_invoice_and_cancels_unpaid_order(): void
+    {
+        $admin = $this->user('removal-manager', 'SuperAdmin');
+        Passport::actingAs($admin);
+        $product = $this->product();
+        $variant = $product['variants'][1]['id'];
+        $buyers = [$this->user('paid-buyer'), $this->user('waiting-buyer')];
+        $orders = [];
+        foreach ($buyers as $buyer) {
+            Passport::actingAs($buyer);
+            $this->postJson('/api/v1/cart/add/product', ['property_id' => $variant, 'quantity' => 1])->assertOk();
+            $orders[] = $this->postJson('/api/v1/orders', ['request_key' => (string) Str::uuid()])->assertCreated()->json();
+        }
+
+        $paid = Order::findOrFail($orders[0]['id']);
+        app(\Modules\Order\Services\OrderService::class)->settle($paid, new VerifiedPayment($paid->number, 'local-test-removal', (int) $paid->total));
+        Passport::actingAs($admin);
+        $this->deleteJson('/api/v1/product/'.$product['id'])->assertNoContent();
+        $this->assertDatabaseMissing('cart_items', ['product_id' => $product['id']]);
+        $this->assertDatabaseHas('panel_notices', ['user_id' => $buyers[1]->id, 'event' => 'stock.unavailable']);
+        $this->assertDatabaseHas('panel_notices', ['user_id' => $buyers[1]->id, 'order_id' => $orders[1]['id'], 'event' => 'order.cancelled']);
+        $this->assertDatabaseHas('orders', ['id' => $orders[1]['id'], 'status' => 'cancelled']);
+        $this->getJson('/api/v1/orders/'.$paid->id)->assertOk()->assertJsonPath('status', 'paid')
+            ->assertJsonPath('lines.0.snapshot.name', 'شلوار آبی')->assertJsonPath('lines.0.snapshot.unit_price', 99000000000);
+        $this->get('/api/v1/orders/'.$paid->id.'/invoice.pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    }
+
+    public function test_catalog_categories_and_shop_location_validation(): void
+    {
+        Passport::actingAs($this->user('catalog-manager', 'SuperAdmin'));
+        $product = $this->product();
+        $category = $product['category_id'][0]['id'];
+        $parent = $this->postJson('/api/v1/category', ['name' => 'دستهٔ والد جدید'])->assertCreated()->json('data.id');
+        $this->putJson('/api/v1/category/'.$category, ['name' => 'پوشاک جدید', 'parent_id' => $parent])->assertOk();
+        $this->getJson('/api/v1/product/'.$product['id'])->assertOk()->assertJsonPath('data.category_id.0.name', 'پوشاک جدید');
+        $this->putJson('/api/v1/category/'.$parent, ['parent_id' => $category])->assertUnprocessable()->assertJsonValidationErrors('parent_id');
+        $this->post('/api/v1/category', [
+            'name' => 'دسته با تصویر حجیم',
+            'image' => \Illuminate\Http\UploadedFile::fake()->image('category.png')->size(2049),
+        ], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('image');
+        $this->deleteJson('/api/v1/category/'.$category)->assertConflict()->assertJsonPath('message', 'این دسته‌بندی به محصول متصل است. ابتدا دسته‌بندی آن محصول را تغییر دهید.');
+        $this->getJson('/api/v1/product?search=شلوار&availability=in_stock')->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson('/api/v1/product?availability=out_of_stock')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/shop/info/locations')->assertOk()->assertJsonPath('country', 'ایران');
+        $this->postJson('/api/v1/shop/info', [
+            'name' => 'نمونه', 'email' => 'shop@example.test', 'country' => 'ایران', 'province' => 'تهران', 'city' => 'شیراز', 'address' => 'آزمایشی',
+        ])->assertUnprocessable()->assertJsonPath('errors.city.0', 'شهر باید از استان انتخاب‌شده باشد.');
     }
 
     public function test_central_persists_report_and_local_admin_can_change_credentials(): void
@@ -242,8 +295,10 @@ class PanelApiTest extends TestCase
 
     public function test_guest_cart_isolation_and_persistent_customer_cart(): void
     {
-        Passport::actingAs($this->user('owner', 'SuperAdmin'));
-        $variant = $this->product()['variants'][0]['id'];
+        $owner = $this->user('owner', 'SuperAdmin');
+        Passport::actingAs($owner);
+        $product = $this->product();
+        $variant = $product['variants'][0]['id'];
         auth()->forgetGuards();
         $cart = $this->postJson('/api/v1/cart/add/product', ['property_id' => $variant, 'quantity' => 1])->assertOk();
         $cookie = $cart->getCookie('panel_cart', false)->getValue();
@@ -253,6 +308,13 @@ class PanelApiTest extends TestCase
         Passport::actingAs($this->user('cart-user'));
         $this->postJson('/api/v1/cart/create')->assertCreated()->assertJsonPath('data.items', []);
         $this->getJson('/api/v1/cart/index')->assertOk()->assertJsonPath('data.0.items', []);
+        Passport::actingAs($owner);
+        $this->deleteJson('/api/v1/product/'.$product['id'])->assertNoContent();
+        auth()->forgetGuards();
+        $this->getJson('/api/v1/cart/index')->assertOk()->assertJsonCount(0, 'data');
+        $this->call('GET', '/api/v1/cart/index', [], ['panel_cart' => $cookie], [], ['HTTP_ACCEPT' => 'application/json'])
+            ->assertOk()->assertJsonPath('data.0.items', [])
+            ->assertJsonPath('data.0.notices.0.message', 'موجودی «شلوار آبی» تمام شد و از سبد خرید حذف شد.');
     }
 
     public function test_invitation_and_independent_product_permissions(): void

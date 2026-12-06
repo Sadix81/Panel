@@ -13,8 +13,8 @@ class CreateCategoryRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:50', 'unique:categories'],
-            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,bmp,gif,svg,webp', 'max:10240'], // Max size 10MB
-            'parent_id' => ['nullable', 'string', 'exists:categories,id'],
+            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,bmp,gif,webp', 'max:2048', 'dimensions:max_width=4096,max_height=4096'],
+            'parent_id' => ['nullable', 'integer', 'exists:categories,id'],
         ];
     }
 

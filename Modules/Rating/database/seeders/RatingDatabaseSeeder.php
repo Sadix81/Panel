@@ -3,21 +3,21 @@
 namespace Modules\Rating\Database\Seeders;
 
 use Illuminate\Database\Seeder;
+use Modules\Auth\Database\Seeders\DemoBuyerSeeder;
+use Modules\Product\Models\Product;
+use Modules\Rating\Jobs\RecalculateRatings;
 use Modules\Rating\Models\Rate;
 
 class RatingDatabaseSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
-    public function run(): void
+    public function run(RecalculateRatings $ratings): void
     {
-        for ($i = 1; $i < 30; $i++) {
-            Rate::create([
-                'user_id' => rand(1, 2),
-                'product_id' => rand(1, 6),
-                'rating' => rand(1, 5),
-            ]);
+        $products = Product::where('code', 'like', 'DEMO-%')->orderBy('code')->limit(18)->pluck('id');
+        foreach (DemoBuyerSeeder::buyers() as $index => $buyer) {
+            foreach ($products->slice($index * 3, 6) as $offset => $productId) {
+                Rate::firstOrCreate(['user_id' => $buyer->id, 'product_id' => $productId], ['rating' => 3 + $offset % 3]);
+            }
         }
+        $ratings->handle();
     }
 }

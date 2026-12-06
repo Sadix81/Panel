@@ -7,20 +7,16 @@ use Modules\Color\Models\Color;
 
 class ColorDatabaseSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
         $colors = [
-            ['name' => 'green', 'code' => '#00FF00'],
-            ['name' => 'blue', 'code' => '#0000FF'],
-            ['name' => 'yellow', 'code' => '#FFFF00'],
-            ['name' => 'black', 'code' => '#000000'],
-            ['name' => 'white', 'code' => '#FFFFFF'],
-            ['name' => 'brown', 'code' => '#A52A2A'],
+            'blue' => '#0000FF',
+            'black' => '#000000',
+            'white' => '#FFFFFF',
         ];
 
-        Color::insert($colors);
+        foreach ($colors as $name => $code) {
+            Color::firstOrCreate(['name' => $name], ['code' => $code]);
+        }
     }
 }

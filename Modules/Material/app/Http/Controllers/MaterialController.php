@@ -40,12 +40,9 @@ class MaterialController extends Controller
             return response()->json(['message' => __('messages.user.Inaccessibility')], 401);
         }
 
-        $error = $this->materialtRepo->store($request);
-        if ($error === null) {
-            return response()->json(['message' => __('messages.material.store.success', ['title' => $request->title])], 201);
-        }
+        $material = $this->materialtRepo->store($request);
 
-        return response()->json(['message' => __('messages.material.store.failed', ['title' => $request->title])], 500);
+        return response()->json(['message' => 'جنس ایجاد شد.', 'data' => ['id' => $material->id, 'label' => $material->title]], 201);
     }
 
     public function show(Material $material)

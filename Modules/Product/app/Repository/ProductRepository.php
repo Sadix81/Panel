@@ -6,23 +6,38 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Validation\Rule;
+use Modules\Cart\Repository\Cart\CartRepository;
+use Modules\Order\Services\OrderService;
 use Modules\Product\Models\Product;
+use Modules\Property\Models\Property;
 
 class ProductRepository implements ProductRepositoryInterface
 {
+    public function __construct(private CartRepository $carts, private OrderService $orders) {}
+
     public function index()
     {
         $filters = request()->validate(['sort' => ['sometimes', Rule::in(['name', 'id', 'updated_at', 'created_at', 'code', 'status'])],
             'order' => 'sometimes|in:asc,desc', 'limit' => 'sometimes|integer|between:1,100', 'price' => 'sometimes|numeric',
-            'search' => 'sometimes|string|max:255', 'status' => 'sometimes|boolean', 'is_sale' => 'sometimes|boolean']);
+            'search' => 'sometimes|nullable|string|max:255', 'code' => 'sometimes|nullable|string|max:191',
+            'availability' => 'sometimes|nullable|in:in_stock,out_of_stock', 'status' => 'sometimes|boolean', 'is_sale' => 'sometimes|boolean']);
         $query = Product::with('properties');
         foreach (['code_num' => 'code', 'status' => 'status'] as $param => $field) {
             if (request()->filled($param)) {
                 $query->where($field, request($param));
             }
         }
-        if (request()->filled('search')) {
-            $query->where('name', 'like', '%'.request('search').'%');
+        if (isset($filters['search']) && $filters['search'] !== '') {
+            $query->where('name', 'like', '%'.$filters['search'].'%');
+        }
+        if (isset($filters['code']) && $filters['code'] !== '') {
+            $query->where('code', 'like', '%'.$filters['code'].'%');
+        }
+        $hasStock = fn ($variants) => $variants->where('quantity', '>', 0);
+        if (($filters['availability'] ?? null) === 'in_stock') {
+            $query->where('status', true)->whereHas('properties', $hasStock);
+        } elseif (($filters['availability'] ?? null) === 'out_of_stock') {
+            $query->where(fn ($q) => $q->where('status', false)->orWhereDoesntHave('properties', $hasStock));
         }
         if (request()->filled('category_id')) {
             $query->whereHas('categories', fn ($q) => $q->whereKey(request('category_id')));
@@ -57,9 +72,13 @@ class ProductRepository implements ProductRepositoryInterface
                 $product->fill(Arr::only($data, ['name', 'code', 'status', 'description']))->save();
                 if (isset($data['category_id'])) {
                     $product->categories()->sync($data['category_id']);
+                    $product->properties()->update(['category_id' => min($data['category_id'])]);
                 }
                 if (Arr::hasAny($data, ['variants', 'quantity', 'price', ...Variants::AXES])) {
                     app(Variants::class)->sync($product, $data);
+                }
+                if (! $product->wasRecentlyCreated) {
+                    $this->removeFromCarts($product);
                 }
                 if ($request->hasFile('thumbnail')) {
                     $this->thumbnail($product);
@@ -130,10 +149,23 @@ class ProductRepository implements ProductRepositoryInterface
     public function delete($product)
     {
         DB::transaction(function () use ($product) {
+            $product = Product::lockForUpdate()->findOrFail($product->id);
             $this->thumbnail($product);
             $this->product_image($product);
             $product->update(['status' => false]);
+            $this->removeFromCarts($product);
             $product->delete();
-        });
+        }, 3);
+    }
+
+    private function removeFromCarts(Product $product): void
+    {
+        $variants = Property::where('product_id', $product->id)
+            ->when($product->status, fn ($query) => $query->where(fn ($unavailable) => $unavailable
+                ->where('active', false)->orWhere('quantity', 0)))
+            ->orderBy('id')->lockForUpdate()->pluck('id')->all();
+
+        $this->orders->cancelUnavailable($variants, $product->name);
+        $this->carts->removeUnavailable($variants, $product->id, $product->name);
     }
 }

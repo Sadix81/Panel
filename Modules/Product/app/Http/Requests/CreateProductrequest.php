@@ -8,6 +8,19 @@ use Illuminate\Validation\Rule;
 
 class CreateProductrequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        $variants = $this->input('variants');
+
+        if (is_string($variants) && ! $this->isJson()) {
+            $decoded = json_decode($variants, true);
+
+            if (is_array($decoded)) {
+                $this->merge(['variants' => $decoded]);
+            }
+        }
+    }
+
     public function rules(): array
     {
         $editing = $this->route('product') !== null;
@@ -25,8 +38,9 @@ class CreateProductrequest extends FormRequest
             'variants.*' => 'array:id,price,quantity,color_id,size_id,material_id,weight_id,type,amount',
             'variants.*.id' => [$editing ? 'nullable' : 'prohibited', 'integer', 'distinct'],
             'variants.*.price' => ['required', ...$price], 'variants.*.quantity' => ['required', ...$qty],
-            'thumbnail' => 'nullable|image|mimes:jpeg,jpg,png|max:2048',
-            'image_url' => 'nullable|array|max:4', 'image_url.*' => 'image|mimes:jpeg,jpg,png|max:10240',
+            'thumbnail' => 'nullable|image|mimes:jpeg,jpg,png|max:2048|dimensions:max_width=4096,max_height=4096',
+            'image_url' => 'nullable|array|max:4',
+            'image_url.*' => 'image|mimes:jpeg,jpg,png|max:2048|dimensions:max_width=4096,max_height=4096',
         ];
         foreach (['', 'variants.*.'] as $prefix) {
             $rules[$prefix.'type'] = 'nullable|in:fixed,percentage';
