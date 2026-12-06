@@ -70,6 +70,24 @@ class OrderService
         });
     }
 
+    public function cancelUnavailable(array $variantIds, string $name): void
+    {
+        if ($variantIds === []) {
+            return;
+        }
+
+        $orders = Order::where('status', 'pending')->whereHas('lines', fn ($lines) => $lines->whereIn('property_id', $variantIds))
+            ->orderBy('id')->lockForUpdate()->get();
+
+        foreach ($orders as $order) {
+            $order->update(['status' => 'cancelled']);
+            $details = ['buyer' => $order->buyer['username'], 'reason' => 'out_of_stock',
+                'message' => 'سفارش به دلیل اتمام موجودی «'.$name.'» لغو شد.'];
+            PanelNotice::send('order.cancelled', $details, $order->id);
+            PanelNotice::send('order.cancelled', $details, $order->id, $order->user_id);
+        }
+    }
+
     public function settle(Order $order, VerifiedPayment $payment): Order
     {
         abort_unless($payment->orderNumber === $order->number && $payment->reference !== '' && strlen($payment->reference) <= 150, 422);
@@ -120,12 +138,17 @@ class OrderService
                         $item->decrement('quantity', $line->quantity);
                     }
                 }
+                if ((int) $v->quantity === 0) {
+                    $this->carts->removeUnavailable([$v->id], $line->product_id, $line->snapshot['name']);
+
+                    continue;
+                }
                 $affected = DB::table('cart_items')->join('carts', 'carts.id', '=', 'cart_items.cart_id')
                     ->where('cart_items.property_id', $v->id)->where('cart_items.quantity', '>', $v->quantity)
                     ->whereNotNull('carts.user_id')->where('carts.user_id', '!=', $order->user_id)->distinct()->pluck('carts.user_id');
                 foreach ($affected as $userId) {
                     PanelNotice::send('stock.unavailable', ['property_id' => $v->id, 'product_id' => $line->product_id, 'name' => $line->snapshot['name'],
-                        'available' => $v->quantity, 'message' => $v->quantity > 0 ? 'تعداد درخواستی موجود نیست. تعداد سبد را اصلاح کنید.' : 'این کالا تمام شده است. آن را از سبد حذف کنید.'], null, $userId);
+                        'available' => $v->quantity, 'message' => 'تعداد درخواستی موجود نیست. تعداد سبد را اصلاح کنید.'], null, $userId);
                 }
             }
             if ($cart) {

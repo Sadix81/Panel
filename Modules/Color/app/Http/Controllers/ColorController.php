@@ -40,12 +40,9 @@ class ColorController extends Controller
             return response()->json(['message' => __('messages.user.Inaccessibility')], 401);
         }
 
-        $error = $this->colorRepo->store($request);
-        if ($error === null) {
-            return response()->json(['message' => __('messages.color.store.success', ['name' => $request->name])], 201);
-        }
+        $color = $this->colorRepo->store($request);
 
-        return response()->json(['message' => __('messages.color.store.failed', ['name' => $request->name])], 500);
+        return response()->json(['message' => 'رنگ ایجاد شد.', 'data' => ['id' => $color->id, 'label' => $color->name]], 201);
     }
 
     public function show(Color $color)

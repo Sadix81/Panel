@@ -3,6 +3,7 @@
 namespace Modules\Size\Repository;
 
 use Modules\Size\Models\Size;
+use Modules\Property\Models\Property;
 
 class SizeRepository implements SizeRepositoryInterface
 {
@@ -28,7 +29,7 @@ class SizeRepository implements SizeRepositoryInterface
 
     public function store($request)
     {
-        Size::create([
+        return Size::create([
             'title' => $request->title,
         ]);
     }
@@ -47,6 +48,7 @@ class SizeRepository implements SizeRepositoryInterface
         if (! $size) {
             return response()->json(['message' => __('messages.size.not_found')], 404);
         }
+        abort_if(Property::where('size_id', $size->id)->exists(), 409, 'این ویژگی به یک تنوع محصول متصل است.');
         $size->delete();
     }
 }
