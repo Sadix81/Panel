@@ -16,6 +16,7 @@ class IndexCommentResource extends JsonResource
             'id' => $this->id,
             'text' => $this->text,
             'product_id' => $this->product_id,
+            'product_code' => $this->product?->code,
             'parent_id' => $this->parent_id,
             'user_id' => $this->user_id,
             'status' => $this->status,

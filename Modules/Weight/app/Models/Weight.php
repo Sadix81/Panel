@@ -18,7 +18,14 @@ class Weight extends Model
     protected $fillable = [
         'title',
         'weight_value',
+        'weight_unit_id',
+        'unit_amount',
     ];
+
+    public function unit()
+    {
+        return $this->belongsTo(WeightUnit::class, 'weight_unit_id');
+    }
 
     public function property()
     {

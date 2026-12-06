@@ -8,9 +8,7 @@ class FaqRepository implements FaqRepositorynterface
 {
     public function index()
     {
-        $faqs = Faq::all();
-
-        return $faqs;
+        return request()->has('limit') ? Faq::latest('id')->paginate(\App\Support\PanelList::limit()) : Faq::all();
     }
 
     public function store($request)

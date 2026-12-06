@@ -15,7 +15,11 @@ class StaffController
 {
     public function self(Request $request, AdminAccounts $accounts)
     {
-        $password = $request->validate(['current_password' => 'required|string'])['current_password'];
+        $rules = ['current_password' => 'required|string'];
+        if (config('installations.mode') === 'store') {
+            $rules['email'] = 'prohibited';
+        }
+        $password = $request->validate($rules, ['email.prohibited' => 'تغییر ایمیل فروشگاه از پنل مرکزی انجام می‌شود.'])['current_password'];
         abort_unless(Hash::check($password, $request->user()->password), 403);
 
         return $accounts->update($request->user()->id, $request->only(['email', 'username', 'password']), 'local:'.$request->user()->id)->only(['id', 'username', 'email']);
@@ -44,7 +48,7 @@ class StaffController
     public function index()
     {
         return User::whereHas('roles')->with('roles:id,name', 'permissions:id,name')->orderBy('username')
-            ->paginate(25, ['id', 'username', 'lastname', 'email', 'mobile']);
+            ->paginate(\App\Support\PanelList::limit(), ['id', 'username', 'lastname', 'email', 'mobile']);
     }
 
     public function roles()

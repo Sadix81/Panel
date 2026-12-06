@@ -67,7 +67,7 @@ class CartRepository implements CartRepositoryInterface
         $items = $cart->cartItems()->orderBy('property_id')->get();
         $query = Property::with(['products', 'color', 'size', 'material', 'weight'])->whereIn('id', $items->pluck('property_id'))->orderBy('id');
         $variants = ($lock ? $query->lockForUpdate() : $query)->get()->keyBy('id');
-        $campaign = Promotion::where('status', true)->first();
+        $campaign = Promotion::active()->first();
         $lines = [];
         foreach ($items as $item) {
             $v = $variants->get($item->property_id);

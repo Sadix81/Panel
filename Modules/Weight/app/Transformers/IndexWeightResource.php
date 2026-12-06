@@ -16,6 +16,9 @@ class IndexWeightResource extends JsonResource
             'id' => $this->id,
             'title' => $this->title,
             'weight_value' => $this->weight_value,
+            'weight_unit_id' => $this->weight_unit_id,
+            'unit_amount' => $this->unit_amount,
+            'unit_name' => $this->unit?->name,
         ];
     }
 }

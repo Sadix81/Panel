@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\Auth;
 use Modules\Weight\Http\Requests\CreateWeightRequest;
 use Modules\Weight\Http\Requests\UpdateWeightRequest;
 use Modules\Weight\Models\Weight;
+use Modules\Weight\Models\WeightUnit;
+use Illuminate\Http\Request;
 use Modules\Weight\Repository\WeightRepository;
 use Modules\Weight\Transformers\IndexWeightResource;
 use Modules\Weight\Transformers\ShowWeightResource;
@@ -42,7 +44,21 @@ class WeightController extends Controller
 
         $weight = $this->weightRepo->store($request);
 
-        return response()->json(['message' => 'وزن ایجاد شد.', 'data' => ['id' => $weight->id, 'label' => $weight->title]], 201);
+        return response()->json(['message' => 'وزن ایجاد شد.', 'data' => [
+            'id' => $weight->id, 'label' => $weight->title, 'weight_unit_id' => $weight->weight_unit_id, 'unit_amount' => $weight->unit_amount,
+        ]], 201);
+    }
+
+    public function units()
+    {
+        return WeightUnit::orderBy('id')->get(['id', 'name', 'kilograms']);
+    }
+
+    public function createUnit(Request $request)
+    {
+        $fields = $request->validate(['name' => 'required|string|max:40|unique:weight_units', 'kilograms' => 'nullable|numeric|gt:0|max:1000|decimal:0,9']);
+
+        return response()->json(['data' => WeightUnit::create($fields)], 201);
     }
 
     public function show(Weight $weight)
@@ -53,7 +69,7 @@ class WeightController extends Controller
             return response()->json(['message' => __('messages.user.Inaccessibility')], 401);
         }
 
-        return new ShowWeightResource($weight);
+        return new ShowWeightResource($weight->load('unit'));
 
     }
 

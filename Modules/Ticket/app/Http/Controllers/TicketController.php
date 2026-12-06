@@ -2,20 +2,30 @@
 
 namespace Modules\Ticket\Http\Controllers;
 
+use App\Support\PanelList;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Modules\Ticket\Support\TicketStatus;
 
 class TicketController
 {
     public function index(Request $request)
     {
-        return $this->tickets()->when(! $request->user()->can('tickets.view'),
-            fn ($q) => $q->where('tickets.user_id', $request->user()->id))
-            ->latest('tickets.updated_at')->orderByDesc('tickets.id')->paginate(25);
+        $filters = $request->validate(['status' => 'nullable|in:answered,waiting']);
+        $query = $this->tickets()->when(! $request->user()->can('tickets.view'),
+            fn ($q) => $q->where('tickets.user_id', $request->user()->id));
+        if (isset($filters['status'])) {
+            TicketStatus::filter($query, $filters['status']);
+        }
+        PanelList::dates($query, $request, 'tickets.created_at');
+
+        return $query->latest('tickets.updated_at')->orderByDesc('tickets.id')->paginate(PanelList::limit($request))
+            ->through($this->answerStatus(...));
     }
 
     public function store(Request $request)
     {
+        abort_if($request->user()->roles()->exists() || $request->user()->permissions()->exists(), 403, 'ثبت تیکت از بخش مشتریان فروشگاه انجام می‌شود.');
         $data = $request->validate(['subject' => 'required|string|max:180', 'body' => 'required|string|max:5000']);
 
         return DB::transaction(function () use ($data, $request) {
@@ -33,17 +43,19 @@ class TicketController
         abort_unless($row, 404);
         abort_unless($row->user_id == $request->user()->id || $request->user()->can('tickets.view'), 403);
 
-        return ['ticket' => $row, 'messages' => DB::table('ticket_messages')
+        return ['ticket' => $this->answerStatus($row), 'messages' => DB::table('ticket_messages')
             ->join('users as author', 'author.id', '=', 'ticket_messages.user_id')
             ->select('ticket_messages.*', 'author.username as author_username', 'author.lastname as author_lastname')
-            ->where('ticket_messages.ticket_id', $ticket)->orderBy('ticket_messages.id')->paginate(50)];
+            ->where('ticket_messages.ticket_id', $ticket)->orderBy('ticket_messages.id')->paginate(PanelList::limit($request))];
     }
 
     public function reply(Request $request, int $ticket)
     {
         $row = DB::table('tickets')->find($ticket);
         abort_unless($row, 404);
-        abort_unless($row->user_id == $request->user()->id || $request->user()->can(['tickets.view', 'tickets.reply']), 403);
+        $actor = $request->user();
+        $panelUser = $actor->roles()->exists() || $actor->permissions()->exists();
+        abort_unless($panelUser ? $actor->can(['tickets.view', 'tickets.reply']) : $row->user_id == $actor->id, 403);
         $body = $request->validate(['body' => 'required|string|max:5000'])['body'];
         DB::transaction(function () use ($ticket, $request, $body) {
             $this->message($ticket, $request->user()->id, $body);
@@ -57,7 +69,17 @@ class TicketController
     {
         return DB::table('tickets')
             ->join('users as owner', 'owner.id', '=', 'tickets.user_id')
-            ->select('tickets.*', 'owner.username as owner_username', 'owner.lastname as owner_lastname');
+            ->select('tickets.*', 'owner.username as owner_username', 'owner.lastname as owner_lastname')
+            ->selectSub(TicketStatus::lastAuthor(), 'last_author_id');
+    }
+
+    private function answerStatus(object $ticket): object
+    {
+        $ticket->answer_status = $ticket->last_author_id !== null && $ticket->last_author_id != $ticket->user_id
+            ? 'answered' : 'waiting';
+        unset($ticket->last_author_id);
+
+        return $ticket;
     }
 
     private function message(int $ticket, int $user, string $body): void

@@ -10,15 +10,44 @@ class CreateProductrequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
-        $variants = $this->input('variants');
-
-        if (is_string($variants) && ! $this->isJson()) {
-            $decoded = json_decode($variants, true);
-
-            if (is_array($decoded)) {
-                $this->merge(['variants' => $decoded]);
+        foreach (['variants', 'category_id'] as $field) {
+            if (is_string($this->input($field)) && ! $this->isJson()) {
+                $decoded = json_decode($this->input($field), true);
+                if (is_array($decoded)) {
+                    $this->merge([$field => $decoded]);
+                }
             }
         }
+
+        if ($this->has('price')) {
+            $this->merge(['price' => $this->normalizePrice($this->input('price'))]);
+        }
+
+        if (is_array($variants = $this->input('variants'))) {
+            $this->merge(['variants' => array_map(function ($row) {
+                if (is_array($row) && array_key_exists('price', $row)) {
+                    $row['price'] = $this->normalizePrice($row['price']);
+                }
+
+                return $row;
+            }, $variants)]);
+        }
+    }
+
+    private function normalizePrice(mixed $price): mixed
+    {
+        if (! is_string($price)) {
+            return $price;
+        }
+
+        $value = strtr(trim($price), array_combine(
+            preg_split('//u', '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', -1, PREG_SPLIT_NO_EMPTY),
+            str_split('01234567890123456789'),
+        ) + ['٬' => ',', '٫' => '.']);
+
+        return preg_match('/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.0+)?$/D', $value)
+            ? (ltrim(str_replace(',', '', explode('.', $value, 2)[0]), '0') ?: '0')
+            : $price;
     }
 
     public function rules(): array
@@ -31,13 +60,15 @@ class CreateProductrequest extends FormRequest
             'name' => [$required, 'string', 'max:191'],
             'code' => ['nullable', 'string', 'max:191', Rule::unique('products')->ignore($this->route('product'))],
             'description' => ['nullable', 'string', 'max:191'], 'status' => [$required, 'boolean'],
-            'category_id' => [$required, 'array', 'min:1', 'max:50'], 'category_id.*' => 'integer|distinct|exists:categories,id',
+            'category_id' => ['sometimes', 'array', 'max:50'], 'category_id.*' => 'integer|distinct|exists:categories,id',
             'price' => [$editing ? 'sometimes' : 'required_without:variants', ...$price],
             'quantity' => [$editing ? 'sometimes' : 'required_without:variants', ...$qty],
             'variants' => ['sometimes', 'array', 'list', 'min:1', 'max:500'],
-            'variants.*' => 'array:id,price,quantity,color_id,size_id,material_id,weight_id,type,amount',
+            'variants.*' => 'array:id,price,quantity,color_id,size_id,material_id,weight_id,weight_unit_id,weight_amount,type,amount',
             'variants.*.id' => [$editing ? 'nullable' : 'prohibited', 'integer', 'distinct'],
             'variants.*.price' => ['required', ...$price], 'variants.*.quantity' => ['required', ...$qty],
+            'variants.*.weight_unit_id' => 'nullable|required_with:variants.*.weight_amount|integer|exists:weight_units,id|prohibits:variants.*.weight_id',
+            'variants.*.weight_amount' => 'nullable|required_with:variants.*.weight_unit_id|numeric|gt:0|max:100000000|decimal:0,6',
             'thumbnail' => 'nullable|image|mimes:jpeg,jpg,png|max:2048|dimensions:max_width=4096,max_height=4096',
             'image_url' => 'nullable|array|max:4',
             'image_url.*' => 'image|mimes:jpeg,jpg,png|max:2048|dimensions:max_width=4096,max_height=4096',

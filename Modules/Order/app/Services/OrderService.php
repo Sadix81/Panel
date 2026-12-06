@@ -161,8 +161,9 @@ class OrderService
             if ($coupon) {
                 $coupon->update(['used_count' => (int) $coupon->used_count + 1]);
             }
-            $order->update(['status' => 'paid', 'paid_at' => now()]);
-            PanelNotice::send('order.paid', ['buyer' => $order->buyer['username'], 'total' => $order->total, 'reference' => $payment->reference], $order->id);
+            $order->update(['status' => 'paid', 'paid_at' => now(), 'invoice_number' => InvoiceNumber::next()]);
+            PanelNotice::send('order.paid', ['buyer' => $order->buyer['username'], 'total' => $order->total,
+                'reference' => $payment->reference, 'invoice_number' => $order->invoice_number], $order->id);
 
             OrderPaid::dispatch($lines->pluck('product_id')->unique()->values()->all());
 

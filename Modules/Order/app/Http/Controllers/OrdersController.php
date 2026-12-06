@@ -3,6 +3,7 @@
 namespace Modules\Order\Http\Controllers;
 
 use App\Models\User;
+use App\Support\PanelList;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Modules\Order\Models\Order;
@@ -63,10 +64,52 @@ class OrdersController
 
     public function orders(Request $request, ?User $user = null)
     {
-        $filters = $request->validate(['status' => 'sometimes|in:pending,paid,cancelled,payment_review']);
+        $filters = $request->validate(['status' => 'nullable|in:pending,paid,cancelled,payment_review', 'exclude' => 'nullable|integer|min:1', 'timeline' => 'nullable|boolean']);
+        $query = Order::with('lines', 'receipts')->when($user?->exists, fn ($q) => $q->where('user_id', $user->id))
+            ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
+            ->when($filters['exclude'] ?? null, fn ($q, $id) => $q->whereKeyNot($id));
+        PanelList::dates($query, $request, 'created_at');
 
-        return Order::with('lines', 'receipts')->when($user?->exists, fn ($q) => $q->where('user_id', $user->id))
-            ->when($filters, fn ($q) => $q->where($filters))->latest('id')->paginate(25);
+        return $query->when($request->boolean('timeline'), fn ($history) => $history->orderByRaw('COALESCE(paid_at, created_at) DESC'),
+            fn ($orders) => $orders->latest('created_at'))->orderByDesc('id')->paginate(PanelList::limit($request));
+    }
+
+    public function buyer(User $user): array
+    {
+        return $user->only(['id', 'username', 'lastname', 'email', 'mobile', 'country', 'province', 'city', 'address', 'codepost', 'created_at']);
+    }
+
+    public function buyerSales(Request $request, User $user): array
+    {
+        $request->merge(['timeline' => true]);
+
+        return ['buyer' => $this->buyer($user), 'orders' => $this->orders($request, $user)];
+    }
+
+    public function invoices(Request $request)
+    {
+        $search = $request->validate(['search' => 'nullable|string|max:120'])['search'] ?? null;
+        $digits = strtr($search ?? '', array_combine(
+            preg_split('//u', '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', -1, PREG_SPLIT_NO_EMPTY),
+            str_split('01234567890123456789')
+        ));
+        $invoiceNumber = filter_var(ltrim(str_replace([',', '٬'], '', $digits), '0'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $query = Order::with('lines')->where('status', 'paid')
+            ->when($search !== null && $search !== '', fn ($orders) => $invoiceNumber !== false
+                ? $orders->where('invoice_number', $invoiceNumber)
+                : $orders->where(fn ($q) => $q->where('number', 'like', '%'.$search.'%')
+                    ->orWhere('buyer->username', 'like', '%'.$search.'%')->orWhere('buyer->lastname', 'like', '%'.$search.'%')));
+        PanelList::dates($query, $request, 'paid_at');
+
+        return $query->latest('paid_at')->orderByDesc('id')->paginate(PanelList::limit($request))
+            ->through(fn (Order $order) => $order->append('invoice_number_display'));
+    }
+
+    public function invoice(Order $order): Order
+    {
+        abort_unless($order->status === 'paid', 404);
+
+        return $order->load('lines', 'receipts')->append('invoice_number_display');
     }
 
     public function buyers()
@@ -76,21 +119,27 @@ class OrdersController
             ->selectSub(Order::selectRaw('COALESCE(SUM(total),0)')->whereColumn('orders.user_id', 'users.id')->where('status', 'paid'), 'paid_rials')
             ->where(fn ($users) => $users->whereIn('id', Order::select('user_id'))
                 ->orWhereIn('id', DB::table('carts')->join('cart_items', 'cart_items.cart_id', '=', 'carts.id')->select('carts.user_id')))
-            ->orderBy('username')->paginate(25);
+            ->orderBy('username')->paginate(PanelList::limit());
     }
 
-    public function sales()
+    public function sales(Request $request)
     {
         $sales = Order::where('status', 'paid');
-        $byBuyer = (clone $sales)->join('users', 'users.id', '=', 'orders.user_id')
-            ->select('users.id', 'users.username', 'users.lastname')->selectRaw('COUNT(*) as paid_orders, SUM(orders.total) as sales_rials')
-            ->groupBy('users.id', 'users.username', 'users.lastname')->orderByDesc('sales_rials')->orderBy('users.id')->paginate(25);
+        $byBuyer = Order::join('users', 'users.id', '=', 'orders.user_id')->select('users.id', 'users.username', 'users.lastname')
+            ->selectRaw("SUM(CASE WHEN orders.status = 'paid' THEN 1 ELSE 0 END) as paid_orders")
+            ->selectRaw("SUM(CASE WHEN orders.status = 'pending' THEN 1 ELSE 0 END) as pending_orders")
+            ->selectRaw("SUM(CASE WHEN orders.status = 'cancelled' THEN 1 ELSE 0 END) as cancelled_orders")
+            ->selectRaw("SUM(CASE WHEN orders.status = 'payment_review' THEN 1 ELSE 0 END) as review_orders")
+            ->selectRaw("SUM(CASE WHEN orders.status = 'paid' THEN orders.total ELSE 0 END) as sales_rials")
+            ->groupBy('users.id', 'users.username', 'users.lastname')->orderByDesc('sales_rials')->orderBy('users.id')
+            ->paginate(PanelList::limit($request));
 
         return [
             'paid_orders' => (clone $sales)->count(),
             'sales_rials' => (string) $sales->sum('total'),
             'pending_orders' => Order::where('status', 'pending')->count(),
             'cancelled_orders' => Order::where('status', 'cancelled')->count(),
+            'review_orders' => Order::where('status', 'payment_review')->count(),
             'by_buyer' => $byBuyer,
         ];
     }
@@ -101,14 +150,14 @@ class OrdersController
             ->select('coupon_id', 'coupon->name as coupon_name', 'coupon->type as coupon_type', 'coupon->amount as nominal_amount')
             ->selectRaw('COUNT(*) as purchases, SUM(coupon_discount) as saved_rials')
             ->groupBy('coupon_id', 'coupon->name', 'coupon->type', 'coupon->amount')
-            ->orderBy('coupon_id')->paginate(25);
+            ->orderBy('coupon_id')->paginate(PanelList::limit());
     }
 
     public function notices(Request $request)
     {
         return DB::table('panel_notices')->where('user_id', $request->user()->id)
             ->when($request->user()->can('reports.sales'), fn ($q) => $q->orWhere('audience', 'finance'))
-            ->latest('id')->paginate(25)->through(function ($notice) {
+            ->latest('id')->paginate(PanelList::limit($request))->through(function ($notice) {
                 $notice->details = json_decode($notice->details, true);
 
                 return $notice;

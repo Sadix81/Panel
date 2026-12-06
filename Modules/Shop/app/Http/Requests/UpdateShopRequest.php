@@ -19,7 +19,7 @@ class UpdateShopRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:191'],
             'telephone' => ['nullable', 'regex:/^\\+?[0-9]{5,20}$/'],
-            'email' => ['required', 'email','max:191'],
+            'email' => ['sometimes', 'nullable', Rule::in([$this->route('shop')?->email ?? $this->user()->email])],
             'country' => ['required', Rule::in(['ایران'])],
             'province' => ['required', 'string', Rule::in(array_keys($locations))],
             'city' => ['required', 'string', Rule::in(is_string($province) ? ($locations[$province] ?? []) : [])],
@@ -34,6 +34,7 @@ class UpdateShopRequest extends FormRequest
             'country.in' => 'کشور فروشگاه باید ایران باشد.',
             'province.in' => 'یکی از استان‌های ایران را انتخاب کنید.',
             'city.in' => 'شهر باید از استان انتخاب‌شده باشد.',
+            'email.in' => 'ایمیل فروشگاه از پنل مرکزی مدیریت می‌شود.',
         ];
     }
 
