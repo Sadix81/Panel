@@ -8,10 +8,13 @@ use Modules\Product\Models\Product;
 use Modules\Product\Services\Pricing;
 use Modules\Promotion\Models\Promotion;
 use Modules\Property\Models\Property;
+use Modules\Weight\Repository\WeightRepository;
 
 class Variants
 {
     public const AXES = ['color_id', 'size_id', 'material_id', 'weight_id'];
+
+    public function __construct(private WeightRepository $weights) {}
 
     private function key(array $row): string
     {
@@ -25,8 +28,11 @@ class Variants
         $categoryId = $product->categories()->orderBy('categories.id')->value('categories.id');
         $kept = [];
         $keys = [];
-        $campaign = Promotion::where('status', true)->first();
+        $campaign = Promotion::scheduled()->first();
         foreach ($rows as $row) {
+            if (isset($row['weight_unit_id'], $row['weight_amount'])) {
+                $row['weight_id'] = $this->weights->resolveAmount($row['weight_unit_id'], $row['weight_amount'])->id;
+            }
             $key = $this->key($row);
             if (isset($keys[$key])) {
                 throw ValidationException::withMessages(['variants' => 'ترکیب ویژگی تکراری است.']);

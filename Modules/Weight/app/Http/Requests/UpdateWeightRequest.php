@@ -12,8 +12,10 @@ class UpdateWeightRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'title' => ['required', 'string', 'max:20', \Illuminate\Validation\Rule::unique('weights')->ignore($this->route('weight'))],
+            'title' => ['required_without:weight_unit_id', 'nullable', 'string', 'max:20', \Illuminate\Validation\Rule::unique('weights')->ignore($this->route('weight'))],
             'weight_value' => ['sometimes', 'numeric', 'min:0'],
+            'weight_unit_id' => 'nullable|integer|exists:weight_units,id',
+            'unit_amount' => 'required_with:weight_unit_id|nullable|numeric|gt:0|max:100000000|decimal:0,6',
         ];
     }
 

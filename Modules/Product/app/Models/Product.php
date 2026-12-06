@@ -40,6 +40,22 @@ class Product extends Model
         return $this->hasMany(Property::class)->where('active', true);
     }
 
+    public function scopeAvailable($query)
+    {
+        return $query->where('status', true)->whereHas('properties', fn ($variants) => $variants->where('quantity', '>', 0));
+    }
+
+    public function scopeUnavailable($query)
+    {
+        return $query->where(fn ($products) => $products->where('status', false)
+            ->orWhereDoesntHave('properties', fn ($variants) => $variants->where('quantity', '>', 0)));
+    }
+
+    public function cartItems()
+    {
+        return $this->hasMany(\Modules\Cart\Models\CartItem::class);
+    }
+
     public function comments()
     {
         return $this->hasMany(Comment::class);

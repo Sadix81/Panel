@@ -12,6 +12,7 @@ use Modules\Discount\Database\Seeders\DiscountDatabaseSeeder;
 use Modules\Favorite\Database\Seeders\FavoriteDatabaseSeeder;
 use Modules\Material\Database\Seeders\MaterialDatabaseSeeder;
 use Modules\Order\Database\Seeders\OrderDatabaseSeeder;
+use Modules\Order\Database\Seeders\DemoOrderHistorySeeder;
 use Modules\Payment\Database\Seeders\PaymentDatabaseSeeder;
 use Modules\Permission\Database\Seeders\PermissionDatabaseSeeder;
 use Modules\Product\Database\Seeders\ProductDatabaseSeeder;
@@ -50,6 +51,7 @@ class DatabaseSeeder extends Seeder
                 DiscountDatabaseSeeder::class,
                 OrderDatabaseSeeder::class,
                 PaymentDatabaseSeeder::class,
+                DemoOrderHistorySeeder::class,
             ]);
         }
     }

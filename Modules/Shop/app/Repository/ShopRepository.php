@@ -15,7 +15,7 @@ class ShopRepository implements ShopRepositoryInterface
 
     public function update($shop, $request)
     {
-        $shop->update($request->validated());
+        $shop->update($request->safe()->except('email'));
 
     }
 }

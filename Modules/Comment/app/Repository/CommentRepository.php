@@ -9,16 +9,18 @@ class CommentRepository implements CommentRepositoryInterface
 {
     public function index()
     {
-        $req = [
-            'sort' => request()->has('sort') ? request('sort') : 'updated_at',
-            'order' => request()->has('order') ? request('order') : 'desc',
-            'limit' => request()->has('limit') ? request('limit') : '25',
-            'search' => request()->has('search') ? request('search') : null,
-            'product_id' => request()->has('product_id') ? request('product_id') : null,
-            'status' => request()->has('status') ? request('status') : null,
+        $req = request()->validate([
+            'sort' => 'sometimes|in:id,created_at,updated_at',
+            'order' => 'sometimes|in:asc,desc',
+            'search' => 'nullable|string|max:150',
+            'product_id' => 'nullable|integer|min:1',
+            'product_code' => 'nullable|string|max:191',
+            'status' => 'nullable|in:0,1',
+        ]) + [
+            'sort' => 'updated_at', 'order' => 'desc', 'search' => null, 'product_id' => null, 'product_code' => null, 'status' => null,
         ];
 
-        $comment = Comment::where(function ($query) use ($req) {
+        $comment = Comment::with('product:id,code')->where(function ($query) use ($req) {
             if (! Auth::user()->canAny(['comments.update', 'comments.delete'])) {
                 $query->where(fn ($q) => $q->where('status', 1)->orWhere('user_id', Auth::id()));
             }
@@ -28,12 +30,15 @@ class CommentRepository implements CommentRepositoryInterface
             if ($req['product_id']) {
                 $query->where('product_id', $req['product_id']);
             }
+            if ($req['product_code'] !== null) {
+                $query->whereHas('product', fn ($product) => $product->where('code', $req['product_code']));
+            }
             if ($req['status'] !== null) {
                 $query->where('status', $req['status']);
             }
         })
             ->orderBy($req['sort'], $req['order'])
-            ->paginate($req['limit']);
+            ->orderByDesc('id')->paginate(\App\Support\PanelList::limit());
 
         return $comment;
 

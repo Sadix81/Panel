@@ -14,6 +14,7 @@ class IndexCategoryResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'children_count' => (int) $this->children_count,
             'name' => $this->name,
             'image' => $this->image ? asset($this->image) : null,
             'parent_id' => $this->parent_id,

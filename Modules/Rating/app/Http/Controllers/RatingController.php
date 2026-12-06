@@ -33,6 +33,21 @@ class RatingController extends Controller
         return IndexRatingResource::collection($this->rateRepo->index());
     }
 
+    public function products()
+    {
+        $query = $this->latestRatings()->join('products', 'products.id', '=', 'rates.product_id')->whereNull('products.deleted_at')
+            ->select('rates.product_id', 'products.name as product_name')
+            ->selectRaw('AVG(rates.rating) as average_rating, COUNT(*) as ratings_count')
+            ->groupBy('rates.product_id', 'products.name')->orderBy('rates.product_id');
+
+        return $query->paginate(\App\Support\PanelList::limit());
+    }
+
+    private function latestRatings()
+    {
+        return Rate::whereIn('rates.id', Rate::selectRaw('MAX(id)')->groupBy('product_id', 'user_id'));
+    }
+
     public function store(RatingRequest $request)
     {
         $user = Auth::user();
@@ -57,22 +72,22 @@ class RatingController extends Controller
             return response()->json(['message' => __('messages.user.Inaccessibility')], 401);
         }
 
-        $ratings = Rate::with('user')
+        $ratings = $this->latestRatings()->with('user:id,username')
             ->where('product_id', $product->id)
-            ->select('id', 'rating', 'user_id', 'product_id')
-            ->get();
+            ->select('id', 'rating', 'user_id', 'product_id');
 
         $finalAverageRating = $ratings->avg('rating');
-
-        $ratingResources = ShowRatingResource::collection($ratings);
+        $page = $ratings->latest('id')->paginate(\App\Support\PanelList::limit());
 
         return response()->json([
             'average_rating' => $finalAverageRating,
+            'ratings_count' => $page->total(),
             'product' => [
                 'id' => $product->id,
                 'name' => $product->name,
             ],
-            'ratings' => $ratingResources,
+            'ratings' => ShowRatingResource::collection($page->getCollection()),
+            'ratings_page' => $page,
         ]);
     }
 

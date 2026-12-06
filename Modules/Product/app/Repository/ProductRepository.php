@@ -21,7 +21,7 @@ class ProductRepository implements ProductRepositoryInterface
             'order' => 'sometimes|in:asc,desc', 'limit' => 'sometimes|integer|between:1,100', 'price' => 'sometimes|numeric',
             'search' => 'sometimes|nullable|string|max:255', 'code' => 'sometimes|nullable|string|max:191',
             'availability' => 'sometimes|nullable|in:in_stock,out_of_stock', 'status' => 'sometimes|boolean', 'is_sale' => 'sometimes|boolean']);
-        $query = Product::with('properties');
+        $query = Product::with('properties')->withExists('cartItems as has_open_cart_items');
         foreach (['code_num' => 'code', 'status' => 'status'] as $param => $field) {
             if (request()->filled($param)) {
                 $query->where($field, request($param));
@@ -33,11 +33,10 @@ class ProductRepository implements ProductRepositoryInterface
         if (isset($filters['code']) && $filters['code'] !== '') {
             $query->where('code', 'like', '%'.$filters['code'].'%');
         }
-        $hasStock = fn ($variants) => $variants->where('quantity', '>', 0);
         if (($filters['availability'] ?? null) === 'in_stock') {
-            $query->where('status', true)->whereHas('properties', $hasStock);
+            $query->available();
         } elseif (($filters['availability'] ?? null) === 'out_of_stock') {
-            $query->where(fn ($q) => $q->where('status', false)->orWhereDoesntHave('properties', $hasStock));
+            $query->unavailable();
         }
         if (request()->filled('category_id')) {
             $query->whereHas('categories', fn ($q) => $q->whereKey(request('category_id')));
@@ -45,7 +44,7 @@ class ProductRepository implements ProductRepositoryInterface
         if (request()->filled('price')) {
             $query->whereHas('properties', fn ($q) => $q->where('price', '>=', request('price')));
         }
-        if (request()->boolean('is_sale') && ! \Modules\Promotion\Models\Promotion::where('status', true)->exists()) {
+        if (request()->boolean('is_sale') && ! \Modules\Promotion\Models\Promotion::active()->exists()) {
             $query->whereHas('properties', fn ($q) => $q->whereNotNull('discounted_price'));
         }
 
@@ -72,7 +71,7 @@ class ProductRepository implements ProductRepositoryInterface
                 $product->fill(Arr::only($data, ['name', 'code', 'status', 'description']))->save();
                 if (isset($data['category_id'])) {
                     $product->categories()->sync($data['category_id']);
-                    $product->properties()->update(['category_id' => min($data['category_id'])]);
+                    $product->properties()->update(['category_id' => $data['category_id'] ? min($data['category_id']) : null]);
                 }
                 if (Arr::hasAny($data, ['variants', 'quantity', 'price', ...Variants::AXES])) {
                     app(Variants::class)->sync($product, $data);
