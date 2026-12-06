@@ -3,33 +3,22 @@
 namespace Modules\Comment\Database\Seeders;
 
 use Illuminate\Database\Seeder;
+use Modules\Auth\Database\Seeders\DemoBuyerSeeder;
 use Modules\Comment\Models\Comment;
 use Modules\Product\Models\Product;
 
 class CommentDatabaseSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
-        $products = Product::all()->pluck('id')->toArray();
-
-        for ($i = 1; $i <= 10; $i++) {
-            if ($i === 1) {
-                $parentId = null; // برای کامنت اول
-            } else {
-                // انتخاب parent_id تصادفی که بزرگ‌تر از id کامنت جاری باشد
-                $parentId = rand(1, $i - 1);
+        $products = Product::where('code', 'like', 'DEMO-%')->orderBy('code')->limit(10)->pluck('id');
+        foreach (DemoBuyerSeeder::buyers() as $index => $buyer) {
+            foreach ($products->slice($index * 2, 2) as $offset => $productId) {
+                Comment::firstOrCreate(['user_id' => $buyer->id, 'product_id' => $productId, 'parent_id' => null], [
+                    'text' => $offset % 2 ? 'جنس پارچه خوب است. جدول سایزها را هم اضافه کنید.' : 'رنگ و مشخصات با توضیحات محصول هماهنگ بود.',
+                    'status' => $offset % 2 === 0,
+                ]);
             }
-
-            Comment::create([
-                'text' => "comment-seeder-database-test . $i",
-                'product_id' => $products[array_rand($products)],
-                'parent_id' => $parentId,
-                'user_id' => rand(1, 2),
-                'status' => rand(0, 1),
-            ]);
         }
     }
 }

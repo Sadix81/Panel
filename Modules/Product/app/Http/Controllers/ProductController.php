@@ -2,6 +2,8 @@
 
 namespace Modules\Product\Http\Controllers;
 
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Modules\Product\Http\Requests\CreateProductrequest;
 use Modules\Product\Http\Requests\UpdateProductrequest;
 use Modules\Product\Models\Product;
@@ -16,6 +18,19 @@ class ProductController
     public function index()
     {
         return IndexProductResource::collection($this->products->index());
+    }
+
+    public function options(): array
+    {
+        abort_unless(Gate::any(['products.create', 'products.update']), 403);
+
+        return [
+            'categories' => DB::table('categories')->orderBy('name')->get(['id', 'name as label']),
+            'colors' => DB::table('colors')->orderBy('name')->get(['id', 'name as label']),
+            'sizes' => DB::table('sizes')->orderBy('title')->get(['id', 'title as label']),
+            'materials' => DB::table('materials')->orderBy('title')->get(['id', 'title as label']),
+            'weights' => DB::table('weights')->orderBy('title')->get(['id', 'title as label']),
+        ];
     }
 
     public function show(Product $product)

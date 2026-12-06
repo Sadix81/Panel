@@ -3,6 +3,7 @@
 namespace Modules\Weight\Repository;
 
 use Modules\Weight\Models\Weight;
+use Modules\Property\Models\Property;
 
 class WeightRepository implements WeightRepositoryInterface
 {
@@ -28,7 +29,7 @@ class WeightRepository implements WeightRepositoryInterface
 
     public function store($request)
     {
-        Weight::create([
+        return Weight::create([
             'title' => $request->title,
             'weight_value' => $request->weight_value,
         ]);
@@ -50,6 +51,7 @@ class WeightRepository implements WeightRepositoryInterface
         if (! $weight) {
             return response()->json(['message' => __('messages.weight.not_found')], 404);
         }
+        abort_if(Property::where('weight_id', $weight->id)->exists(), 409, 'این ویژگی به یک تنوع محصول متصل است.');
         $weight->delete();
     }
 }

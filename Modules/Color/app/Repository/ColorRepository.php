@@ -3,6 +3,7 @@
 namespace Modules\Color\Repository;
 
 use Modules\Color\Models\Color;
+use Modules\Property\Models\Property;
 
 class ColorRepository implements ColorRepositoryInterface
 {
@@ -32,7 +33,7 @@ class ColorRepository implements ColorRepositoryInterface
 
     public function store($request)
     {
-        Color::create([
+        return Color::create([
             'name' => $request->name,
             'code' => $request->code,
         ]);
@@ -53,6 +54,7 @@ class ColorRepository implements ColorRepositoryInterface
         if (! $color) {
             return response()->json(['message' => __('messages.color.not_found')], 404);
         }
+        abort_if(Property::where('color_id', $color->id)->exists(), 409, 'این ویژگی به یک تنوع محصول متصل است.');
         $color->delete();
     }
 }

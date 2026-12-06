@@ -74,7 +74,25 @@ class OrdersController
         return User::select('id', 'username', 'lastname', 'email', 'mobile')
             ->selectSub(Order::selectRaw('COUNT(*)')->whereColumn('orders.user_id', 'users.id'), 'orders_count')
             ->selectSub(Order::selectRaw('COALESCE(SUM(total),0)')->whereColumn('orders.user_id', 'users.id')->where('status', 'paid'), 'paid_rials')
-            ->whereIn('id', Order::select('user_id'))->orderBy('username')->paginate(25);
+            ->where(fn ($users) => $users->whereIn('id', Order::select('user_id'))
+                ->orWhereIn('id', DB::table('carts')->join('cart_items', 'cart_items.cart_id', '=', 'carts.id')->select('carts.user_id')))
+            ->orderBy('username')->paginate(25);
+    }
+
+    public function sales()
+    {
+        $sales = Order::where('status', 'paid');
+        $byBuyer = (clone $sales)->join('users', 'users.id', '=', 'orders.user_id')
+            ->select('users.id', 'users.username', 'users.lastname')->selectRaw('COUNT(*) as paid_orders, SUM(orders.total) as sales_rials')
+            ->groupBy('users.id', 'users.username', 'users.lastname')->orderByDesc('sales_rials')->orderBy('users.id')->paginate(25);
+
+        return [
+            'paid_orders' => (clone $sales)->count(),
+            'sales_rials' => (string) $sales->sum('total'),
+            'pending_orders' => Order::where('status', 'pending')->count(),
+            'cancelled_orders' => Order::where('status', 'cancelled')->count(),
+            'by_buyer' => $byBuyer,
+        ];
     }
 
     public function couponUsage(User $user)

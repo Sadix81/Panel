@@ -32,11 +32,16 @@
 
 - `GET /api/v1/admin/roles` و `GET /api/v1/admin/staff` برای نمایش نقش‌ها و کارکنان هستند. `POST /api/v1/admin/staff` ورودی‌های `username,lastname,email,mobile,role` دارد. بدون رمز، دعوت‌نامه ایمیل می‌شود. با رمز، حساب مستقیماً ایجاد می‌شود. پذیرش دعوت با `POST /api/auth/user/invitations/accept` و `challenge_id,code,password` است. برای ارسال دوباره از `POST /api/v1/admin/staff/{user}/invite` استفاده کنید.
 - `PUT /api/v1/admin/staff/{user}/access` یک `role` و فهرست اختیاری `permissions` می‌گیرد. فهرست ارسال‌شده جایگزین مجوزهای مستقیم می‌شود. نقش هم مجوزهای خودش را اضافه می‌کند. مثال افزودن اختیار ویرایش محصول به یک کارمند، `{"role":"Employee","permissions":["products.update"]}` است.
-- ایجاد و فهرست تیکت با `POST|GET /api/v1/tickets`، مشاهده با `GET /api/v1/tickets/{id}` و پاسخ با `POST /api/v1/tickets/{id}/messages` انجام می‌شود. ایجاد به `subject,body` و پاسخ به `body` نیاز دارد. مشتری به تیکت خود دسترسی دارد. مشاهده و پاسخ به تیکت دیگران به‌ترتیب `tickets.view` و `tickets.reply` می‌خواهد.
+- ایجاد و فهرست تیکت با `POST|GET /api/v1/tickets`، مشاهده با `GET /api/v1/tickets/{id}` و پاسخ با `POST /api/v1/tickets/{id}/messages` انجام می‌شود. ایجاد به `subject,body` و پاسخ به `body` نیاز دارد. فهرست به نصب همان فروشگاه محدود است و نام و نام کاربری ثبت‌کننده و فرستندگان در پاسخ API برمی‌گردند. مشتری فقط تیکت‌های خودش را می‌خواند و پاسخ می‌دهد. دسترسی به تیکت دیگران به `tickets.view` و ارسال پاسخ به `tickets.view` و `tickets.reply` نیاز دارد.
 - `PUT /api/v1/comment/{id}` برای ویرایش متن و وضعیت انتشار، و `DELETE /api/v1/comment/{id}` برای حذف است. مجوزهای آن‌ها `comments.update` و `comments.delete` هستند. نویسنده اصلی پس از ویرایش حفظ می‌شود.
 - `GET /api/v1/admin/audit` رویدادهای مدیریتی را برای دارنده `audit.view` نمایش می‌دهد.
 
 ## محصول و تنوع‌های قیمت‌دار
+
+- فهرست مدیریت با `search` برای نام، `code` برای کد و `availability=in_stock|out_of_stock` برای موجودی فیلتر می‌شود.
+- حذف یا غیرفعال کردن محصول از پنل، اقلام ناموجود را از سبدها خارج می‌کند و سفارش در انتظار پرداختِ دارای آن قلم را لغو می‌کند. اعلان مشتری در `GET /api/v1/notifications` و اعلان مهمان در فیلد `notices` پاسخ `GET /api/v1/cart/index` برای سبد همان مهمان در دسترس است. رسید بانکی دیررس برای سفارش لغوشده در وضعیت بررسی مالی ثبت می‌شود. فاکتورهای پرداخت‌شده با اطلاعات ذخیره‌شدهٔ همان سفارش ساخته می‌شوند.
+- مبلغ در API به ریال است. پنل مبلغ ثابت تخفیف و کوپن را برای ورود یا نمایش به تومان تبدیل می‌کند.
+- `GET /api/v1/shop/info/locations` فهرست استان‌ها و شهرهای وابسته را برای انتخاب در فرم فروشگاه برمی‌گرداند.
 
 `GET|POST /api/v1/product` و `GET|PUT|DELETE /api/v1/product/{id}` به مجوز متناظر `products.view/create/update/delete` نیاز دارند. کاتالوگ محصولات فعال برای مشتری واردشده از `GET /api/v1/catalog` در دسترس است. هر قیمت واحد عدد صحیح از ۱ تا ۹۹٬۰۰۰٬۰۰۰٬۰۰۰ ریال است. شناسه‌های نمونه باید با شناسه‌های همان فروشگاه عوض شوند.
 

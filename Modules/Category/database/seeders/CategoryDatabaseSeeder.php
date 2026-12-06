@@ -7,26 +7,12 @@ use Modules\Category\Models\Category;
 
 class CategoryDatabaseSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
-        $parentCategories = [
-            ['name' => 'list-1'],
-            ['name' => 'list-2'],
-        ];
+        $clothing = Category::firstOrCreate(['name' => 'پوشاک', 'parent_id' => null]);
 
-        $insertedParentCategories = Category::insert($parentCategories);
-
-        $categories = [
-            ['name' => 'list-3', 'parent_id' => 2],
-            ['name' => 'list-4', 'parent_id' => 1],
-            ['name' => 'list-5', 'parent_id' => 3],
-            ['name' => 'list-6', 'parent_id' => 4],
-
-        ];
-
-        Category::insert($categories);
+        foreach (['شلوار', 'تی‌شرت'] as $name) {
+            Category::firstOrCreate(['name' => $name, 'parent_id' => $clothing->id]);
+        }
     }
 }

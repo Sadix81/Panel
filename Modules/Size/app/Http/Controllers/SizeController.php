@@ -40,12 +40,9 @@ class SizeController extends Controller
             return response()->json(['message' => __('messages.user.Inaccessibility')], 401);
         }
 
-        $error = $this->sizeRepo->store($request);
-        if ($error === null) {
-            return response()->json(['message' => __('messages.size.store.success', ['title' => $request->title])], 201);
-        }
+        $size = $this->sizeRepo->store($request);
 
-        return response()->json(['message' => __('messages.size.store.failed', ['title' => $request->title])], 500);
+        return response()->json(['message' => 'سایز ایجاد شد.', 'data' => ['id' => $size->id, 'label' => $size->title]], 201);
     }
 
     public function show(Size $size)

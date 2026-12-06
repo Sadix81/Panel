@@ -43,7 +43,8 @@ class CommentController extends Controller
 
     public function show(Comment $comment) //توضیح بده
     {
-        abort_if(! $comment->status && $comment->user_id != request()->user()->id && ! request()->user()->can('comments.update'), 403);
+        abort_if(! $comment->status && $comment->user_id != request()->user()->id
+            && ! request()->user()->canAny(['comments.update', 'comments.delete']), 403);
         return new ShowCommentResource($comment);
     }
 

@@ -9,8 +9,9 @@ class TicketController
 {
     public function index(Request $request)
     {
-        return DB::table('tickets')->when(! $request->user()->can('tickets.view'),
-            fn ($q) => $q->where('user_id', $request->user()->id))->latest('id')->paginate(25);
+        return $this->tickets()->when(! $request->user()->can('tickets.view'),
+            fn ($q) => $q->where('tickets.user_id', $request->user()->id))
+            ->latest('tickets.updated_at')->orderByDesc('tickets.id')->paginate(25);
     }
 
     public function store(Request $request)
@@ -28,21 +29,35 @@ class TicketController
 
     public function show(Request $request, int $ticket)
     {
-        $row = DB::table('tickets')->find($ticket);
+        $row = $this->tickets()->where('tickets.id', $ticket)->first();
         abort_unless($row, 404);
         abort_unless($row->user_id == $request->user()->id || $request->user()->can('tickets.view'), 403);
 
-        return ['ticket' => $row, 'messages' => DB::table('ticket_messages')->where('ticket_id', $ticket)->orderBy('id')->paginate(50)];
+        return ['ticket' => $row, 'messages' => DB::table('ticket_messages')
+            ->join('users as author', 'author.id', '=', 'ticket_messages.user_id')
+            ->select('ticket_messages.*', 'author.username as author_username', 'author.lastname as author_lastname')
+            ->where('ticket_messages.ticket_id', $ticket)->orderBy('ticket_messages.id')->paginate(50)];
     }
 
     public function reply(Request $request, int $ticket)
     {
         $row = DB::table('tickets')->find($ticket);
         abort_unless($row, 404);
-        abort_unless($row->user_id == $request->user()->id || $request->user()->can('tickets.reply'), 403);
-        $this->message($ticket, $request->user()->id, $request->validate(['body' => 'required|string|max:5000'])['body']);
+        abort_unless($row->user_id == $request->user()->id || $request->user()->can(['tickets.view', 'tickets.reply']), 403);
+        $body = $request->validate(['body' => 'required|string|max:5000'])['body'];
+        DB::transaction(function () use ($ticket, $request, $body) {
+            $this->message($ticket, $request->user()->id, $body);
+            DB::table('tickets')->where('id', $ticket)->update(['updated_at' => now()]);
+        });
 
         return response()->noContent();
+    }
+
+    private function tickets()
+    {
+        return DB::table('tickets')
+            ->join('users as owner', 'owner.id', '=', 'tickets.user_id')
+            ->select('tickets.*', 'owner.username as owner_username', 'owner.lastname as owner_lastname');
     }
 
     private function message(int $ticket, int $user, string $body): void

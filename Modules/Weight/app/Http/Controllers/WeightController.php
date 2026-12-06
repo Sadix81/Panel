@@ -40,12 +40,9 @@ class WeightController extends Controller
             return response()->json(['message' => __('messages.user.Inaccessibility')], 401);
         }
 
-        $error = $this->weightRepo->store($request);
-        if ($error === null) {
-            return response()->json(['message' => __('messages.weight.store.success', ['title' => $request->title])], 201);
-        }
+        $weight = $this->weightRepo->store($request);
 
-        return response()->json(['message' => __('messages.weight.store.failed', ['title' => $request->title])], 500);
+        return response()->json(['message' => 'وزن ایجاد شد.', 'data' => ['id' => $weight->id, 'label' => $weight->title]], 201);
     }
 
     public function show(Weight $weight)
