@@ -11,28 +11,25 @@ class WeightRepository implements WeightRepositoryInterface
 {
     public function index()
     {
-        $req = [
-            'sort' => request()->has('sort') ? request('sort') : 'updated_at',
-            'order' => request()->has('order') ? request('order') : 'desc',
-            'limit' => request()->has('limit') ? request('limit') : '25',
-            'search' => request()->has('search') ? request('search') : null,
-        ];
+        $filters = request()->validate([
+            'weight_unit_id' => 'nullable|integer|exists:weight_units,id',
+            'sort' => 'sometimes|in:id,title,weight_value,unit_amount,created_at,updated_at',
+            'order' => 'sometimes|in:asc,desc',
+            'search' => 'nullable|string|max:191',
+        ]);
 
-        $weight = Weight::with('unit')->where(function ($query) use ($req) {
-            if ($req['search']) {
-                $query->where('title', 'like', '%'.$req['search'].'%');
-            }
-        })
-            ->orderBy($req['sort'], $req['order'])
-            ->paginate($req['limit']);
-
-        return $weight;
+        return Weight::with('unit')
+            ->when($filters['weight_unit_id'] ?? null, fn ($query, $unit) => $query->where('weight_unit_id', $unit))
+            ->when($filters['search'] ?? null, fn ($query, $text) => $query->where('title', 'like', '%'.$text.'%'))
+            ->orderBy($filters['sort'] ?? 'updated_at', $filters['order'] ?? 'desc')
+            ->orderByDesc('id')
+            ->paginate(\App\Support\PanelList::limit())->withQueryString();
     }
 
     public function store($request)
     {
-        if ($request->filled('weight_unit_id')) {
-            return $this->resolveAmount($request->weight_unit_id, $request->unit_amount);
+        if ($request->filled('unit_amount')) {
+            return $this->resolveAmount($request->weight_unit_id, $request->unit_amount, $request->unit_name);
         }
 
         return Weight::create([
@@ -45,11 +42,8 @@ class WeightRepository implements WeightRepositoryInterface
 
     public function update($weight, $request)
     {
-        if ($request->filled('weight_unit_id')) {
-            $attributes = $this->weightAttributes(WeightUnit::findOrFail($request->weight_unit_id), $request->unit_amount);
-            abort_if(Weight::whereKeyNot($weight->id)->where('weight_unit_id', $attributes['weight_unit_id'])
-                ->where('unit_amount', $attributes['unit_amount'])->exists(), 409, 'این مقدار برای واحد انتخاب‌شده قبلاً ثبت شده است.');
-            $weight->update($attributes);
+        if ($request->filled('unit_amount')) {
+            $this->resolveAmount($request->weight_unit_id, $request->unit_amount, $request->unit_name, $weight);
 
             return;
         }
@@ -62,15 +56,26 @@ class WeightRepository implements WeightRepositoryInterface
         ]);
     }
 
-    public function resolveAmount(int $unitId, string|int|float $amount): Weight
+    public function resolveAmount(?int $unitId, string|int|float $amount, ?string $unitName = null, ?Weight $weight = null): Weight
     {
-        return DB::transaction(function () use ($unitId, $amount) {
+        return DB::transaction(function () use ($unitId, $amount, $unitName, $weight) {
+            if ($unitName !== null) {
+                $unitId = WeightUnit::firstOrCreate(['name' => trim($unitName)])->id;
+            }
             $unit = WeightUnit::lockForUpdate()->findOrFail($unitId);
+            $attributes = $this->weightAttributes($unit, $amount);
+            $matching = Weight::where('weight_unit_id', $unit->id)->where('unit_amount', $amount)
+                ->when($weight, fn ($query) => $query->whereKeyNot($weight->id))
+                ->orderBy('id')->lockForUpdate()->first();
 
-            return Weight::orderBy('id')->firstOrCreate(
-                ['weight_unit_id' => $unit->id, 'unit_amount' => $amount],
-                $this->weightAttributes($unit, $amount),
-            );
+            if (! $weight) {
+                return $matching ?? Weight::create($attributes);
+            }
+
+            abort_if($matching, 409, 'این مقدار برای واحد انتخاب‌شده قبلاً ثبت شده است.');
+            $weight->update($attributes);
+
+            return $weight;
         }, 3);
     }
 

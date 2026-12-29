@@ -12,6 +12,7 @@ class CreateFavoriteRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'property_id' => ['nullable', 'integer', 'min:1'],
             'product_id' => ['required', 'exists:products,id', 'integer', 'gt:0'], // get(more than) zero
         ];
     }

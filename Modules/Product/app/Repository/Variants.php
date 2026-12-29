@@ -30,7 +30,10 @@ class Variants
         $keys = [];
         $campaign = Promotion::scheduled()->first();
         foreach ($rows as $row) {
-            if (isset($row['weight_unit_id'], $row['weight_amount'])) {
+            if (isset($row['weight_amount'])) {
+                if (! isset($row['weight_unit_id'])) {
+                    throw ValidationException::withMessages(['variants' => 'واحد وزن را مشخص کنید.']);
+                }
                 $row['weight_id'] = $this->weights->resolveAmount($row['weight_unit_id'], $row['weight_amount'])->id;
             }
             $key = $this->key($row);

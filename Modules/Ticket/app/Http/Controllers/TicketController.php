@@ -5,6 +5,7 @@ namespace Modules\Ticket\Http\Controllers;
 use App\Support\PanelList;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Modules\Ticket\Support\TicketStatus;
 
 class TicketController
@@ -45,7 +46,11 @@ class TicketController
 
         return ['ticket' => $this->answerStatus($row), 'messages' => DB::table('ticket_messages')
             ->join('users as author', 'author.id', '=', 'ticket_messages.user_id')
-            ->select('ticket_messages.*', 'author.username as author_username', 'author.lastname as author_lastname')
+            ->leftJoin('ticket_messages as quoted', function ($join) {
+                $join->on('quoted.id', '=', 'ticket_messages.reply_to')->on('quoted.ticket_id', '=', 'ticket_messages.ticket_id');
+            })
+            ->select('ticket_messages.*', 'author.username as author_username', 'author.lastname as author_lastname',
+                'quoted.body as quoted_body', 'quoted.user_id as quoted_user_id')
             ->where('ticket_messages.ticket_id', $ticket)->orderBy('ticket_messages.id')->paginate(PanelList::limit($request))];
     }
 
@@ -56,9 +61,13 @@ class TicketController
         $actor = $request->user();
         $panelUser = $actor->roles()->exists() || $actor->permissions()->exists();
         abort_unless($panelUser ? $actor->can(['tickets.view', 'tickets.reply']) : $row->user_id == $actor->id, 403);
-        $body = $request->validate(['body' => 'required|string|max:5000'])['body'];
-        DB::transaction(function () use ($ticket, $request, $body) {
-            $this->message($ticket, $request->user()->id, $body);
+        $data = $request->validate(['body' => 'required|string|max:5000',
+            'reply_to' => ['nullable', 'integer', Rule::exists('ticket_messages', 'id')->where('ticket_id', $ticket)],
+        ], ['reply_to.exists' => 'پیام انتخاب‌شده به این تیکت تعلق ندارد.']);
+        DB::transaction(function () use ($ticket, $actor, $data) {
+            $replyTo = $data['reply_to'] ?? DB::table('ticket_messages')->where('ticket_id', $ticket)
+                ->where('user_id', '!=', $actor->id)->latest('id')->value('id');
+            $this->message($ticket, $actor->id, $data['body'], $replyTo);
             DB::table('tickets')->where('id', $ticket)->update(['updated_at' => now()]);
         });
 
@@ -82,9 +91,9 @@ class TicketController
         return $ticket;
     }
 
-    private function message(int $ticket, int $user, string $body): void
+    private function message(int $ticket, int $user, string $body, ?int $replyTo = null): void
     {
         DB::table('ticket_messages')->insert(['ticket_id' => $ticket, 'user_id' => $user, 'body' => $body,
-            'created_at' => now(), 'updated_at' => now()]);
+            'reply_to' => $replyTo, 'created_at' => now(), 'updated_at' => now()]);
     }
 }

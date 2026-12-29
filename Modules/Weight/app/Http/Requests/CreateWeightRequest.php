@@ -11,11 +11,32 @@ class CreateWeightRequest extends FormRequest
      */
     public function rules(): array
     {
+        if ($this->has('unit_name') || $this->filled('weight_unit_id') || $this->has('unit_amount')) {
+            return [
+                'weight_unit_id' => $this->has('unit_name') ? 'prohibited' : 'required|integer|exists:weight_units,id',
+                'unit_name' => 'sometimes|required|string|max:40',
+                'unit_amount' => 'bail|required|numeric|gt:0|max:100000000|decimal:0,6',
+            ];
+        }
+
+        return $this->legacyRules();
+    }
+
+    public function messages(): array
+    {
         return [
-            'title' => ['required_without:weight_unit_id', 'nullable', 'string', 'max:20', 'unique:weights'],
-            'weight_value' => ['required_without:weight_unit_id', 'nullable', 'numeric', 'min:0'],
-            'weight_unit_id' => 'nullable|integer|exists:weight_units,id',
-            'unit_amount' => 'required_with:weight_unit_id|nullable|numeric|gt:0|max:100000000|decimal:0,6',
+            'unit_amount.numeric' => 'مقدار وزن باید عدد باشد.',
+            'unit_amount.gt' => 'مقدار وزن باید بیشتر از صفر باشد.',
+            'unit_amount.decimal' => 'مقدار وزن می‌تواند حداکثر شش رقم اعشار داشته باشد.',
+            'weight_unit_id.prohibited' => 'فقط نام واحد جدید یا یک واحد موجود را انتخاب کنید.',
+        ];
+    }
+
+    protected function legacyRules(): array
+    {
+        return [
+            'title' => ['required', 'string', 'max:20', 'unique:weights'],
+            'weight_value' => ['required', 'numeric', 'min:0'],
         ];
     }
 

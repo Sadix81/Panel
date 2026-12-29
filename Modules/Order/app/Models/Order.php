@@ -30,4 +30,19 @@ class Order extends Model
     {
         return $this->hasMany(PaymentReceipt::class);
     }
+
+    public function purchaseDay(): \Carbon\CarbonImmutable
+    {
+        return $this->created_at->toImmutable()->setTimezone('Asia/Tehran')->startOfDay();
+    }
+
+    public function samePurchaseDay()
+    {
+        $day = $this->purchaseDay();
+
+        return self::where('user_id', $this->user_id)
+            ->where('created_at', '>=', $day->utc())
+            ->where('created_at', '<', $day->addDay()->utc())
+            ->latest('created_at')->latest('id');
+    }
 }

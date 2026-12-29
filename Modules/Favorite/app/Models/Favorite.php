@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Product\Models\Product;
+use Modules\Property\Models\Property;
 
 // use Modules\Favorite\Database\Factories\FavoriteFactory;
 
@@ -16,6 +17,7 @@ class Favorite extends Model
     protected $fillable = [
         'user_id',
         'product_id',
+        'property_id',
     ];
 
     public function user()
@@ -26,5 +28,10 @@ class Favorite extends Model
     public function product()
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function property()
+    {
+        return $this->belongsTo(Property::class);
     }
 }

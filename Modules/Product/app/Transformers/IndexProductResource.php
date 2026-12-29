@@ -26,7 +26,7 @@ class IndexProductResource extends JsonResource
             'has_open_cart_items' => $this->when($request->user('api')?->can('products.delete'), (bool) $this->has_open_cart_items),
             'name' => $this->name,
             'code' => $this->code,
-            'thumbnail' => $this->thumbnail ? $this->thumbnail : null, // تولید آدرس کامل عکس
+            'thumbnail' => app(\Modules\Product\Services\StorefrontCatalog::class)->image($this->thumbnail),
             'status' => $this->status,
             'price' => json_decode($this->properties->pluck('price')->unique()->values()->toJson()),
             'quantity' => $this->properties->pluck('quantity')->unique()->values(),

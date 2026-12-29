@@ -4,6 +4,9 @@ namespace Modules\Slider\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Modules\Slider\Http\Requests\CreateSliderRequest;
 use Modules\Slider\Http\Requests\UpdateSliderRequest;
 use Modules\Slider\Models\Slider;
@@ -33,15 +36,9 @@ class SliderController extends Controller
     public function store(CreateSliderRequest $request)
     {
         $user = Auth::user();
-        $existingSlidersCount = Slider::count();
-        $newSlidersCount = count($request->file('slider_image_url'));
 
         if (! $user) {
             return response()->json(['message' => __('messages.user.Inaccessibility')], 401);
-        }
-
-        if ($existingSlidersCount + $newSlidersCount > 4) {
-            return ['error' => 'شما نمی‌توانید بیش از ۴ تصویر بارگذاری کنید.'];
         }
 
         $error = $this->sliderRepo->store($request);
@@ -51,6 +48,73 @@ class SliderController extends Controller
 
             return response()->json(['message' => __('messages.slider.create.failed')], 500);
         }
+    }
+
+    public function homepage(): array
+    {
+        return ['selected' => Slider::onHomepage()->pluck('id'), 'sliders' => IndexSliderResource::collection(Slider::latest('id')->get())];
+    }
+
+    public function selectHomepage(Request $request): array
+    {
+        $ids = $request->validate(['slider_ids' => 'present|array|list|max:4', 'slider_ids.*' => 'required|integer|distinct'])['slider_ids'];
+        $this->arrange($ids);
+
+        return ['message' => 'اسلایدر صفحهٔ اصلی ذخیره شد.'];
+    }
+
+    public function uploadHomepage(Request $request): array
+    {
+        $values = $request->validate([
+            'positions' => 'required|array|list|size:4', 'positions.*' => 'nullable|integer|min:1',
+            'photos' => 'sometimes|array:0,1,2,3|max:4',
+            'photos.*' => 'image|mimes:jpeg,jpg,png,webp|max:2048',
+        ], ['photos.*.max' => 'حجم هر تصویر باید حداکثر ۲ مگابایت باشد.',
+            'photos.*.mimes' => 'فقط تصویر JPG، PNG یا WebP قابل انتخاب است.']);
+        $paths = [];
+        try {
+            DB::transaction(function () use ($values, &$paths) {
+                $positions = $values['positions'];
+                foreach ($values['photos'] ?? [] as $slot => $image) {
+                    $name = $image->hashName();
+                    $path = 'images/sliders/'.$name;
+                    $attributes = ['slider_image_url' => $path, 'slider_image_size' => $image->getSize(),
+                        'slider_image_type' => $image->getMimeType()];
+                    $image->move(public_path('images/sliders'), $name);
+                    $paths[] = $path;
+                    $positions[$slot] = Slider::create($attributes)->id;
+                }
+                $ids = array_values(array_filter($positions));
+                if (count($ids) !== count(array_unique($ids))) {
+                    throw ValidationException::withMessages(['photos' => 'تصویر تکراری انتخاب نکنید.']);
+                }
+                $this->arrange($ids);
+            });
+        } catch (\Throwable $e) {
+            foreach ($paths as $path) {
+                \Illuminate\Support\Facades\File::delete(public_path($path));
+            }
+            throw $e;
+        }
+
+        return [...$this->homepage(), 'message' => 'تصاویر صفحهٔ اصلی ذخیره شدند.'];
+    }
+
+    private function arrange(array $ids): void
+    {
+        DB::transaction(function () use ($ids) {
+            $available = Slider::orderBy('id')->lockForUpdate()->get(['id', 'slider_image_url'])->whereNotNull('slider_image_url')->keyBy('id');
+            foreach ($ids as $id) {
+                if (! $available->has($id)) {
+                    throw ValidationException::withMessages(['slider_ids' => 'یکی از تصاویر انتخابی دیگر در دسترس نیست.']);
+                }
+            }
+            Slider::whereNotNull('homepage_position')->update(['homepage_position' => null]);
+            foreach ($ids as $index => $id) {
+                Slider::whereKey($id)->update(['homepage_position' => $index + 1]);
+            }
+        }, 3);
+
     }
 
     public function show(Slider $slider)

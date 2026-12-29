@@ -25,6 +25,20 @@ class CommentController extends Controller
         return IndexCommentResource::collection($this->commentRepo->index());
     }
 
+    public function review(CreateCommentRequest $request, \Modules\Rating\Repository\RatingRepository $ratings)
+    {
+        $request->validate(['rating' => 'required|integer|between:1,5']);
+
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($request, $ratings) {
+            $request->user()->newQuery()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            \Modules\Product\Models\Product::available()->findOrFail($request->product_id);
+            $ratings->store($request);
+            $this->commentRepo->store($request);
+
+            return response()->json(['message' => 'امتیاز و دیدگاه ثبت شدند.'], 201);
+        });
+    }
+
     public function store(CreateCommentRequest $request)
     {
         $user = Auth::id();

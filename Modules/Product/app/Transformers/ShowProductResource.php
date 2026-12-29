@@ -26,9 +26,10 @@ class ShowProductResource extends JsonResource
             'has_open_cart_items' => $this->when($request->user('api')?->can('products.delete'), (bool) $this->has_open_cart_items),
             'name' => $this->name,
             'code' => $this->code,
-            'thumbnail' => $this->thumbnail ? $this->thumbnail : null, // تولید آدرس کامل عکس
+            'thumbnail' => app(\Modules\Product\Services\StorefrontCatalog::class)->image($this->thumbnail),
             'description' => $this->description,
             'status' => $this->status,
+            'brands' => $this->brands->map->only(['id', 'name'])->values(),
             'category_id' => $this->categories->map(function ($category) {
                 return [
                     'id' => $category->id,
@@ -44,7 +45,7 @@ class ShowProductResource extends JsonResource
             'weight' => $this->properties->pluck('weight')->unique()->values(),
             'images' => $this->images->map(function ($image) {
                 return [
-                    'image_url' => $image->image_url,
+                    'image_url' => app(\Modules\Product\Services\StorefrontCatalog::class)->image($image->image_url),
                     'image_type' => $image->image_type,
                     'image_size' => $image->image_size,
                 ];

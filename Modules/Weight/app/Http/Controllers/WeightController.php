@@ -45,7 +45,8 @@ class WeightController extends Controller
         $weight = $this->weightRepo->store($request);
 
         return response()->json(['message' => 'وزن ایجاد شد.', 'data' => [
-            'id' => $weight->id, 'label' => $weight->title, 'weight_unit_id' => $weight->weight_unit_id, 'unit_amount' => $weight->unit_amount,
+            'id' => $weight->id, 'label' => $weight->title, 'weight_unit_id' => $weight->weight_unit_id,
+            'unit_name' => $weight->unit?->name, 'unit_amount' => $weight->unit_amount,
         ]], 201);
     }
 
@@ -83,7 +84,10 @@ class WeightController extends Controller
 
         $error = $this->weightRepo->update($weight, $request);
         if ($error === null) {
-            return response()->json(['message' => __('messages.weight.update.success', ['title' => $weight->title])], 200);
+            return response()->json([
+                'message' => __('messages.weight.update.success', ['title' => $weight->title]),
+                'data' => new ShowWeightResource($weight->load('unit')),
+            ]);
         }
 
         return response()->json(['message' => __('messages.weight.update.failed', ['title' => $weight->title])], 500);

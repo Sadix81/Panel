@@ -21,10 +21,20 @@ class AccountChallenges
 
     private function state(User $user): string
     {
-        return $this->digest($user->email.'|'.$user->getAuthPassword().'|'.(int) $user->twofactor);
+        return $this->digest($user->email.'|'.$user->mobile.'|'.$user->getAuthPassword().'|'.(int) $user->twofactor);
     }
 
     public function issue(User $user, string $purpose): string
+    {
+        return $this->dispatch($user, $purpose);
+    }
+
+    public function issueReset(User $user, ?CustomerSms $sms): string
+    {
+        return $this->dispatch($user, 'reset', $sms);
+    }
+
+    private function dispatch(User $user, string $purpose, ?CustomerSms $sms = null): string
     {
         $id = (string) Str::uuid();
         $code = (string) random_int(100000, 999999);
@@ -36,6 +46,11 @@ class AccountChallenges
                 'account_state' => $this->state($locked), 'attempts' => 0, 'expires_at' => ($purpose === 'invite' ? now()->addDay() : now()->addMinutes(5)),
             ]);
         });
+        if ($sms) {
+            $sms->send($user->mobile, $code);
+
+            return $id;
+        }
         if ($purpose === 'invite') {
             Mail::raw("دعوت به پنل\nشناسه دعوت: {$id}\nکد تأیید: {$code}", fn ($message) => $message->to($user->email)->subject('دعوت به پنل'));
 

@@ -1,0 +1,9 @@
+{
+    "name": "Brand",
+    "alias": "brand",
+    "description": "Product brands",
+    "keywords": [],
+    "priority": 0,
+    "providers": ["Modules\\Brand\\Providers\\RouteServiceProvider"],
+    "files": []
+}
