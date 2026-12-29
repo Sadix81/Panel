@@ -13,11 +13,13 @@ class CartCoupon
         if (! $coupon) {
             return null;
         }
-        $eligible = $coupon->status && (! $coupon->start_date || ! now()->lt($coupon->start_date))
-            && (! $coupon->end_date || ! now()->gt($coupon->end_date)) && $subtotal >= $coupon->minimum_purchase
+        $active = $coupon->status && (! $coupon->start_date || ! now()->lt($coupon->start_date))
+            && (! $coupon->end_date || ! now()->gt($coupon->end_date))
             && ($coupon->usage_limit === null || $coupon->used_count < $coupon->usage_limit);
+        $eligible = $active && $subtotal >= $coupon->minimum_purchase;
 
         return [...$coupon->only(['id', 'name', 'type', 'amount', 'conditions']), 'eligible' => (bool) $eligible,
+            'active' => $active, 'minimum_purchase' => (int) $coupon->minimum_purchase,
             'saved_rials' => $eligible ? Pricing::discount($subtotal, $coupon->type, $coupon->amount) : 0];
     }
 

@@ -10,7 +10,7 @@ td { padding: 6pt; border-bottom: 1px solid #d9e2de }
 <p>شماره فاکتور {{ $order->invoice_number_display }} &nbsp; | &nbsp; تاریخ پرداخت {{ $date }}</p>
 <table><tr><th>فروشنده</th><th>خریدار</th></tr><tr>
 <td>{{ $order->seller['name'] ?? '—' }}<br>{{ $order->seller['address'] ?? '' }}<br>{{ $order->seller['telephone'] ?? '' }}</td>
-<td>{{ $order->buyer['username'] }} {{ $order->buyer['lastname'] }}<br>{{ $order->buyer['address'] ?? '' }}<br>{{ $order->buyer['mobile'] }}</td>
+<td>{{ $order->buyer['username'] ?? '—' }} {{ $order->buyer['lastname'] ?? '' }}<br>{{ $order->buyer['address'] ?? '' }}<br>{{ $order->buyer['mobile'] ?? '' }}</td>
 </tr></table>
 <table><thead><tr><th>کالا و ویژگی‌ها</th><th>تعداد</th><th>بهای واحد</th><th>واحد پس از تخفیف</th><th>جمع ردیف</th></tr></thead><tbody>
 @foreach ($order->lines as $line)

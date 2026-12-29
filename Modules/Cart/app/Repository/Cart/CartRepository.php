@@ -62,6 +62,37 @@ class CartRepository implements CartRepositoryInterface
         return DB::transaction(fn () => $this->refreshTotals($this->owned(true)));
     }
 
+    public function mergeGuest(): void
+    {
+        $cookie = request()->cookie('panel_cart');
+        try {
+            $uuid = $cookie ? Crypt::decryptString($cookie) : null;
+        } catch (\Illuminate\Contracts\Encryption\DecryptException) {
+            return;
+        }
+        if (! $uuid) {
+            return;
+        }
+
+        DB::transaction(function () use ($uuid) {
+            $cart = $this->owned(true);
+            $guest = Cart::where('uuid', $uuid)->whereNull('user_id')->lockForUpdate()->first();
+            if (! $guest) {
+                return;
+            }
+            foreach ($guest->cartItems()->get() as $item) {
+                $line = $cart->cartItems()->firstOrNew(['property_id' => $item->property_id]);
+                $line->fill(['product_id' => $item->product_id, 'quantity' => max((int) $line->quantity, (int) $item->quantity)])->save();
+            }
+            if (! $cart->coupon_id && $guest->coupon_id) {
+                $cart->coupon_id = $guest->coupon_id;
+            }
+            $guest->cartItems()->delete();
+            $guest->delete();
+            $this->refreshTotals($cart);
+        }, 3);
+    }
+
     public function quote(Cart $cart, bool $lock = false): array
     {
         $items = $cart->cartItems()->orderBy('property_id')->get();
@@ -169,10 +200,14 @@ class CartRepository implements CartRepositoryInterface
                 throw ValidationException::withMessages(['property_id' => 'یک تنوع مشخص و فعال انتخاب کنید.']);
             }
             $variant = $matches->first();
-            abort_if($variant->quantity < $request->quantity, 409, 'موجودی کافی نیست.');
             $line = $cart->cartItems()->firstOrNew(['property_id' => $variant->id]);
             abort_if(! $create && ! $line->exists, 404);
-            $line->fill(['product_id' => $variant->product_id, 'quantity' => $request->quantity])->save();
+            $quantity = (int) $request->quantity;
+            if ($create && $request->boolean('increment')) {
+                $quantity += (int) $line->quantity;
+            }
+            abort_if($variant->quantity < $quantity, 409, 'موجودی کافی نیست.');
+            $line->fill(['product_id' => $variant->product_id, 'quantity' => $quantity])->save();
 
             return $this->refreshTotals($cart);
         }, 3);

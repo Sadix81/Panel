@@ -1,0 +1,9 @@
+{
+    "name": "nwidart/blog",
+    "autoload": {
+        "psr-4": {
+            "Modules\\Blog\\Database\\Seeders\\": "database/seeders/",
+            "Modules\\Blog\\": "app/"
+        }
+    }
+}

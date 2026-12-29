@@ -15,8 +15,16 @@ class OrdersController
 {
     public function checkout(Request $request, OrderService $service)
     {
-        $data = $request->validate(['request_key' => 'required|uuid', 'coupon_id' => 'nullable|integer|exists:discounts,id']);
-        $order = $service->checkout($request->user(), $data['request_key'], $data['coupon_id'] ?? null);
+        $province = $request->input('delivery.province');
+        $locations = $request->has('delivery') ? \Modules\Shop\Services\IranLocations::all() : [];
+        $data = $request->validate(['request_key' => 'required|uuid', 'coupon_id' => 'nullable|integer|exists:discounts,id',
+            'delivery' => 'sometimes|required|array:province,city,address,codepost,mobile',
+            'delivery.province' => ['required_with:delivery', 'string', \Illuminate\Validation\Rule::in(array_keys($locations))],
+            'delivery.city' => ['required_with:delivery', 'string', \Illuminate\Validation\Rule::in(is_string($province) ? ($locations[$province] ?? []) : [])],
+            'delivery.address' => 'required_with:delivery|string|max:1000', 'delivery.codepost' => 'required_with:delivery|digits:10',
+            'delivery.mobile' => ['required_with:delivery', 'regex:/^09[0-9]{9}$/'],
+        ]);
+        $order = $service->checkout($request->user(), $data['request_key'], $data['coupon_id'] ?? null, $data['delivery'] ?? []);
 
         return response()->json($order->load('lines'), $order->wasRecentlyCreated ? 201 : 200);
     }
@@ -50,6 +58,21 @@ class OrdersController
         return $order;
     }
 
+    public function day(Request $request, Order $order): array
+    {
+        $canInvoice = $request->user()->can('invoices.view');
+        $orders = $order->samePurchaseDay()->with('lines', 'receipts')->get();
+        if ($canInvoice) {
+            $orders->each->append('invoice_number_display');
+        }
+
+        return [
+            'date' => explode(' ', \App\Support\PersianDate::display($order->purchaseDay()))[0],
+            'orders' => $orders,
+            'paid_total' => (string) $orders->where('status', 'paid')->sum('total'),
+        ];
+    }
+
     public function check(Request $request, Order $order)
     {
         abort_unless($request->user()->id == $order->user_id, 403);
@@ -62,13 +85,21 @@ class OrdersController
         return ['can_pay' => true, 'gateway_configured' => app()->bound(PaymentVerifier::class)];
     }
 
+    private function filteredOrders(Request $request): \Illuminate\Database\Eloquent\Builder
+    {
+        $filters = $request->validate(['status' => 'nullable|in:pending,paid,cancelled,payment_review']);
+        $query = Order::query()->when($filters['status'] ?? null, fn ($q, $status) => $q->where('orders.status', $status));
+        PanelList::dates($query, $request, 'orders.created_at');
+
+        return $query;
+    }
+
     public function orders(Request $request, ?User $user = null)
     {
-        $filters = $request->validate(['status' => 'nullable|in:pending,paid,cancelled,payment_review', 'exclude' => 'nullable|integer|min:1', 'timeline' => 'nullable|boolean']);
-        $query = Order::with('lines', 'receipts')->when($user?->exists, fn ($q) => $q->where('user_id', $user->id))
-            ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
+        $filters = $request->validate(['exclude' => 'nullable|integer|min:1', 'timeline' => 'nullable|boolean']);
+        $query = $this->filteredOrders($request)->with('lines', 'receipts')
+            ->when($user?->exists, fn ($q) => $q->where('user_id', $user->id))
             ->when($filters['exclude'] ?? null, fn ($q, $id) => $q->whereKeyNot($id));
-        PanelList::dates($query, $request, 'created_at');
 
         return $query->when($request->boolean('timeline'), fn ($history) => $history->orderByRaw('COALESCE(paid_at, created_at) DESC'),
             fn ($orders) => $orders->latest('created_at'))->orderByDesc('id')->paginate(PanelList::limit($request));
@@ -81,9 +112,15 @@ class OrdersController
 
     public function buyerSales(Request $request, User $user): array
     {
+        abort_unless(Order::where('user_id', $user->id)->exists(), 404);
         $request->merge(['timeline' => true]);
 
-        return ['buyer' => $this->buyer($user), 'orders' => $this->orders($request, $user)];
+        $orders = $this->orders($request, $user);
+        if ($request->user()->can('invoices.view')) {
+            $orders->through(fn (Order $order) => $order->append('invoice_number_display'));
+        }
+
+        return ['buyer' => $this->buyer($user), 'orders' => $orders];
     }
 
     public function invoices(Request $request)
@@ -124,22 +161,23 @@ class OrdersController
 
     public function sales(Request $request)
     {
-        $sales = Order::where('status', 'paid');
-        $byBuyer = Order::join('users', 'users.id', '=', 'orders.user_id')->select('users.id', 'users.username', 'users.lastname')
-            ->selectRaw("SUM(CASE WHEN orders.status = 'paid' THEN 1 ELSE 0 END) as paid_orders")
-            ->selectRaw("SUM(CASE WHEN orders.status = 'pending' THEN 1 ELSE 0 END) as pending_orders")
-            ->selectRaw("SUM(CASE WHEN orders.status = 'cancelled' THEN 1 ELSE 0 END) as cancelled_orders")
-            ->selectRaw("SUM(CASE WHEN orders.status = 'payment_review' THEN 1 ELSE 0 END) as review_orders")
-            ->selectRaw("SUM(CASE WHEN orders.status = 'paid' THEN orders.total ELSE 0 END) as sales_rials")
+        $sales = $this->filteredOrders($request)
+            ->selectRaw("COUNT(CASE WHEN orders.status = 'paid' THEN 1 END) as paid_orders")
+            ->selectRaw("COUNT(CASE WHEN orders.status = 'pending' THEN 1 END) as pending_orders")
+            ->selectRaw("COUNT(CASE WHEN orders.status = 'cancelled' THEN 1 END) as cancelled_orders")
+            ->selectRaw("COUNT(CASE WHEN orders.status = 'payment_review' THEN 1 END) as review_orders")
+            ->selectRaw("COALESCE(SUM(CASE WHEN orders.status = 'paid' THEN orders.total ELSE 0 END), 0) as sales_rials");
+        $totals = (clone $sales)->toBase()->first();
+        $byBuyer = $sales->join('users', 'users.id', '=', 'orders.user_id')->addSelect('users.id', 'users.username', 'users.lastname')
             ->groupBy('users.id', 'users.username', 'users.lastname')->orderByDesc('sales_rials')->orderBy('users.id')
-            ->paginate(PanelList::limit($request));
+            ->paginate(PanelList::limit($request))->withQueryString();
 
         return [
-            'paid_orders' => (clone $sales)->count(),
-            'sales_rials' => (string) $sales->sum('total'),
-            'pending_orders' => Order::where('status', 'pending')->count(),
-            'cancelled_orders' => Order::where('status', 'cancelled')->count(),
-            'review_orders' => Order::where('status', 'payment_review')->count(),
+            'paid_orders' => (int) $totals->paid_orders,
+            'sales_rials' => (string) $totals->sales_rials,
+            'pending_orders' => (int) $totals->pending_orders,
+            'cancelled_orders' => (int) $totals->cancelled_orders,
+            'review_orders' => (int) $totals->review_orders,
             'by_buyer' => $byBuyer,
         ];
     }

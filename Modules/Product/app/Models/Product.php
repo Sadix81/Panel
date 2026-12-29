@@ -30,6 +30,11 @@ class Product extends Model
         'thumbnail',
     ];
 
+    public function brands()
+    {
+        return $this->belongsToMany(\Modules\Brand\Models\Brand::class);
+    }
+
     public function categories()
     {
         return $this->belongsToMany(Category::class);
