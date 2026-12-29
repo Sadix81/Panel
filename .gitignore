@@ -21,3 +21,17 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+
+# Local browser tests and runtime files
+/output/playwright/
+/.playwright-cli/
+/.rnd
+
+# Store uploads and optional local sample photos
+/public/images/blog/
+/public/images/categories/
+/public/images/logos/
+/public/images/products/
+/public/images/profile/
+/public/images/sliders/
+/public/images/demo/lebasino/
