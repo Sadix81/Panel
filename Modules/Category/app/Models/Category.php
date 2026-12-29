@@ -4,6 +4,7 @@ namespace Modules\Category\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Modules\Product\Models\Product;
 
 // use Modules\Category\Database\Factories\CategoryFactory;
 
@@ -19,7 +20,7 @@ class Category extends Model
 
     public function products()
     {
-        return $this->belongsToMany(Category::class);
+        return $this->belongsToMany(Product::class);
     }
 
     public function parent()

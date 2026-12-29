@@ -4,6 +4,7 @@
     "Category": true,
     "Product": true,
     "Color": true,
+    "Brand": true,
     "Size": true,
     "Property": true,
     "Comment": true,
@@ -26,5 +27,6 @@
     "Invoice": true,
     "Ticket": true,
     "Central": true,
-    "Dashboard": true
+    "Dashboard": true,
+    "Blog": true
 }

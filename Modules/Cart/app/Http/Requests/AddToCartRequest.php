@@ -17,6 +17,7 @@ class AddToCartRequest extends FormRequest
             'color_id' => ['nullable',  'exists:colors,id', 'integer', 'min:1'],
             'size_id' => ['nullable',  'exists:sizes,id', 'integer', 'min:1'],
             'quantity' => ['required', 'integer', 'between:1,1000000'],
+            'increment' => ['sometimes', 'boolean'],
         ];
     }
 

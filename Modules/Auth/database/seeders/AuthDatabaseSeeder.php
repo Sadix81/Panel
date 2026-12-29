@@ -19,7 +19,7 @@ class AuthDatabaseSeeder extends Seeder
         DB::transaction(function () {
             $admin = User::firstOrCreate(['username' => 'admin'], [
                 'lastname' => 'مدیر آزمایشی',
-                'email' => 'admin@gmail.com',
+                'email' => config('panel.demo_admin_email'),
                 'mobile' => '09000000000',
                 'password' => '@Dmin123',
                 'email_verified_at' => now(),

@@ -16,4 +16,9 @@ class Slider extends Model
         'slider_image_type',
         'slider_image_size',
     ];
+
+    public function scopeOnHomepage($query)
+    {
+        return $query->whereBetween('homepage_position', [1, 4])->whereNotNull('slider_image_url')->orderBy('homepage_position');
+    }
 }

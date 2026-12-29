@@ -42,6 +42,7 @@ class DatabaseSeeder extends Seeder
                 SizeDatabaseSeeder::class,
                 CategoryDatabaseSeeder::class,
                 ProductDatabaseSeeder::class,
+                \Modules\Product\Database\Seeders\MatchDemoCatalogPhotosSeeder::class,
                 DemoBuyerSeeder::class,
                 ShopDatabaseSeeder::class,
                 FavoriteDatabaseSeeder::class,
@@ -52,6 +53,8 @@ class DatabaseSeeder extends Seeder
                 OrderDatabaseSeeder::class,
                 PaymentDatabaseSeeder::class,
                 DemoOrderHistorySeeder::class,
+                \Modules\Product\Database\Seeders\FashionCatalogSeeder::class,
+                \Modules\Category\Database\Seeders\FashionTreeSeeder::class,
             ]);
         }
     }

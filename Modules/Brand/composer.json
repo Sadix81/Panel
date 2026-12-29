@@ -1,0 +1,8 @@
+{
+    "name": "nwidart/brand",
+    "autoload": {
+        "psr-4": {
+            "Modules\\Brand\\": "app/"
+        }
+    }
+}

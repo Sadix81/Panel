@@ -1,0 +1,275 @@
+[
+    {
+        "slug": "tee",
+        "category": "تی‌شرت",
+        "material": "پنبه",
+        "brand": "سُها",
+        "base": 3200000,
+        "items": [
+            {
+                "name": "تی‌شرت ساده سفید",
+                "color": "سفید",
+                "file": "tee-1.jpg",
+                "source": "https://unsplash.com/photos/man-wearing-white-crew-neck-t-shirts-WWesmHEgXDs"
+            },
+            {
+                "name": "تی‌شرت طرح گرافیک کرم",
+                "color": "کرم",
+                "file": "tee-2.jpg",
+                "source": "https://unsplash.com/photos/white-and-blue-cat-printed-crew-neck-t-shirt-fEt6Wd4t4j0"
+            },
+            {
+                "name": "تی‌شرت کلاسیک مشکی",
+                "color": "مشکی",
+                "file": "tee-3.jpg",
+                "source": "https://unsplash.com/photos/black-crew-neck-t-shirt-Wr0TpKqf26s"
+            },
+            {
+                "name": "تی‌شرت یقه‌گرد سبز",
+                "color": "سبز",
+                "file": "tee-4.jpg",
+                "source": "https://unsplash.com/photos/a-light-green-t-shirt-with-cotton-branches-oLSnyhU2BVU"
+            },
+            {
+                "name": "تی‌شرت چاپی سفید",
+                "color": "سفید",
+                "file": "tee-5.jpg",
+                "source": "https://unsplash.com/photos/white-t-shirt-with-blue-text-good-luck-and-happiness-heiY3B5Ib6k"
+            }
+        ]
+    },
+    {
+        "slug": "jacket",
+        "category": "کاپشن",
+        "material": "پلی‌استر",
+        "brand": "آبان",
+        "base": 18100000,
+        "items": [
+            {
+                "name": "کاپشن پافر شهری زرشکی",
+                "color": "زرشکی",
+                "file": "jacket-1.jpg",
+                "source": "https://unsplash.com/photos/man-in-red-jacket-and-blue-denim-jeans-standing-on-sidewalk-during-daytime-fPWPfm_4feQ"
+            },
+            {
+                "name": "کاپشن پفی کوتاه سفید",
+                "color": "سفید",
+                "file": "jacket-2.jpg",
+                "source": "https://unsplash.com/photos/a-woman-wearing-a-white-jacket-and-sunglasses-87m1_NfKld4"
+            },
+            {
+                "name": "کاپشن خلبانی سرمه‌ای",
+                "color": "سرمه‌ای",
+                "file": "jacket-3.jpg",
+                "source": "https://unsplash.com/photos/blue-zip-up-hoodie-jacket-TcRaVI3LXds"
+            },
+            {
+                "name": "کاپشن کلاه‌دار نارنجی",
+                "color": "نارنجی",
+                "file": "jacket-4.jpg",
+                "source": "https://unsplash.com/photos/orange-zip-up-hoodie-jacket-J3-4aCOLOdg"
+            },
+            {
+                "name": "کاپشن سبک مشکی",
+                "color": "مشکی",
+                "file": "jacket-5.jpg",
+                "source": "https://unsplash.com/photos/man-in-black-zip-up-jacket-and-blue-denim-jeans-standing-beside-gray-concrete-wall-during-uLWk3kDXBgU"
+            }
+        ]
+    },
+    {
+        "slug": "long",
+        "category": "آستین‌بلند",
+        "material": "دورس",
+        "brand": "سُها",
+        "base": 5350000,
+        "items": [
+            {
+                "name": "آستین‌بلند طرح گل نارنجی",
+                "color": "نارنجی",
+                "file": "long-1.jpg",
+                "source": "https://unsplash.com/photos/peach-long-sleeve-shirt-with-floral-graphic-MSHrUDoL77M"
+            },
+            {
+                "name": "آستین‌بلند کلاسیک سفید",
+                "color": "سفید",
+                "file": "long-2.jpg",
+                "source": "https://unsplash.com/photos/white-crew-neck-long-sleeve-shirt-7cERndkOyDw"
+            },
+            {
+                "name": "آستین‌بلند ساده مشکی",
+                "color": "مشکی",
+                "file": "long-3.jpg",
+                "source": "https://unsplash.com/photos/black-long-sleeve-shirt-on-white-table-A7f7XRKgUWc"
+            },
+            {
+                "name": "آستین‌بلند اسپرت زرد",
+                "color": "زرد",
+                "file": "long-4.jpg",
+                "source": "https://unsplash.com/photos/man-in-yellow-sweatshirt-and-baggy-jeans-stands-outside-6AFNb51FnlI"
+            },
+            {
+                "name": "آستین‌بلند تایپوگرافی مشکی",
+                "color": "مشکی",
+                "file": "long-5.jpg",
+                "source": "https://unsplash.com/photos/black-long-sleeve-shirt-on-white-background-982Nb-awyVE"
+            }
+        ]
+    },
+    {
+        "slug": "blouse",
+        "category": "بلوز",
+        "material": "نخی",
+        "brand": "پرنیان",
+        "base": 4850000,
+        "items": [
+            {
+                "name": "بلوز یقه‌بندی سفید",
+                "color": "سفید",
+                "file": "blouse-1.jpg",
+                "source": "https://unsplash.com/photos/woman-in-white-long-sleeve-shirt-WQgvRkmqRrg"
+            },
+            {
+                "name": "بلوز خال‌دار کرم",
+                "color": "کرم",
+                "file": "blouse-2.jpg",
+                "source": "https://unsplash.com/photos/stylish-woman-in-polka-dots-and-sunglasses-looking-away-SQF5UkDgzU0"
+            },
+            {
+                "name": "بلوز دکمه‌دار صورتی",
+                "color": "صورتی",
+                "file": "blouse-3.jpg",
+                "source": "https://unsplash.com/photos/woman-in-white-long-sleeve-shirt-8YSzM8_Ns4M"
+            },
+            {
+                "name": "بلوز یقه‌هفت قرمز",
+                "color": "قرمز",
+                "file": "blouse-4.jpg",
+                "source": "https://unsplash.com/photos/a-woman-in-a-red-blouse-with-a-necklace-gW4IWjDOZ8Q"
+            },
+            {
+                "name": "بلوز گل‌دوزی سفید",
+                "color": "سفید",
+                "file": "blouse-5.jpg",
+                "source": "https://unsplash.com/photos/womens-white-and-multicolored-floral-top-gbq6pdUX6EY"
+            }
+        ]
+    },
+    {
+        "slug": "pullover",
+        "category": "پلیور",
+        "material": "بافت",
+        "brand": "آبان",
+        "base": 7300000,
+        "items": [
+            {
+                "name": "پلیور یقه‌اسکی سفید",
+                "color": "سفید",
+                "file": "pullover-1.jpg",
+                "source": "https://unsplash.com/photos/person-wearing-grey-knit-sweater-mU88MlEFcoU"
+            },
+            {
+                "name": "پلیور بافت ریز قهوه‌ای",
+                "color": "قهوه‌ای",
+                "file": "pullover-2.jpg",
+                "source": "https://unsplash.com/photos/a-brown-knitted-sweater-hangs-on-a-white-hanger-g3AwbdZut70"
+            },
+            {
+                "name": "پلیور بافت راه‌راه زرشکی",
+                "color": "زرشکی",
+                "file": "pullover-3.jpg",
+                "source": "https://unsplash.com/photos/woman-in-red-sweater-holding-white-box-uVxO_Okv_6E"
+            },
+            {
+                "name": "پلیور زمستانی سرمه‌ای",
+                "color": "سرمه‌ای",
+                "file": "pullover-4.jpg",
+                "source": "https://unsplash.com/photos/woman-in-gray-sweater-standing-on-brown-wooden-dock-during-daytime-4a1nNlrS5ZI"
+            },
+            {
+                "name": "پلیور آزاد سبز",
+                "color": "سبز",
+                "file": "pullover-5.jpg",
+                "source": "https://unsplash.com/photos/woman-in-blue-sweater-covering-her-face-with-her-hand-mcdao5RP4hI"
+            }
+        ]
+    },
+    {
+        "slug": "pants",
+        "category": "شلوار",
+        "material": "کتان",
+        "brand": "راد",
+        "base": 6240000,
+        "items": [
+            {
+                "name": "شلوار جین راسته آبی",
+                "color": "آبی",
+                "file": "pants-1.jpg",
+                "source": "https://unsplash.com/photos/a-pair-of-blue-jeans-on-a-white-background-9yoXrG6Er_g"
+            },
+            {
+                "name": "شلوار کمرکش صورتی",
+                "color": "صورتی",
+                "file": "pants-2.jpg",
+                "source": "https://unsplash.com/photos/person-in-pink-pants-and-white-shoes-5raPrOhbKQo"
+            },
+            {
+                "name": "شلوار کتان جذب کرم",
+                "color": "کرم",
+                "file": "pants-3.jpg",
+                "source": "https://unsplash.com/photos/man-wearing-brown-fitted-jeans-and-sneakers-standing-on-road-at-daytime-jC7nVH_Sw8k"
+            },
+            {
+                "name": "شلوار پارچه‌ای آزاد سفید",
+                "color": "سفید",
+                "file": "pants-4.jpg",
+                "source": "https://unsplash.com/photos/woman-in-white-pants-and-yellow-top-in-city-X525JdLq3hw"
+            },
+            {
+                "name": "شلوار راسته مشکی",
+                "color": "مشکی",
+                "file": "pants-5.jpg",
+                "source": "https://unsplash.com/photos/blue-denim-jeans-on-white-textile-YeGao3uk8kI"
+            }
+        ]
+    },
+    {
+        "slug": "shoe",
+        "category": "کفش",
+        "material": "چرم مصنوعی",
+        "brand": "پایا",
+        "base": 12200000,
+        "items": [
+            {
+                "name": "کفش رانینگ قرمز",
+                "color": "قرمز",
+                "file": "shoe-1.jpg",
+                "source": "https://unsplash.com/photos/unpaired-red-nike-sneaker-164_6wVEHfI"
+            },
+            {
+                "name": "کفش کتانی کلاسیک سفید",
+                "color": "سفید",
+                "file": "shoe-2.jpg",
+                "source": "https://unsplash.com/photos/white-sneaker-on-dark-background-NUoPWImmjCU"
+            },
+            {
+                "name": "کفش ورزشی سبز",
+                "color": "سبز",
+                "file": "shoe-3.jpg",
+                "source": "https://unsplash.com/photos/green-and-black-nike-athletic-shoe-kP6knT7tjn4"
+            },
+            {
+                "name": "کفش پیاده‌روی صورتی",
+                "color": "صورتی",
+                "file": "shoe-4.jpg",
+                "source": "https://unsplash.com/photos/pastel-sneakers-on-geometric-surface-jvoZ-Aux9aw"
+            },
+            {
+                "name": "کفش کتانی ساق‌کوتاه زرشکی",
+                "color": "زرشکی",
+                "file": "shoe-5.jpg",
+                "source": "https://unsplash.com/photos/unpaired-maroon-plimsoll-on-top-of-yellow-textile-a-QH9MAAVNI"
+            }
+        ]
+    }
+]

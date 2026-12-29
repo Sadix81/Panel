@@ -18,6 +18,7 @@ use Modules\ForgotPassword\Emails\ForgotPasswordMail;
 use Modules\Order\Models\Order;
 use Modules\Payment\Services\PaymentVerifier;
 use Modules\Payment\Services\VerifiedPayment;
+use Modules\Payment\Services\VerifiedPaymentFailure;
 use Modules\Permission\Database\Seeders\PermissionDatabaseSeeder;
 use Modules\Product\Jobs\RefreshProductStock;
 use Modules\Product\Models\Product;
@@ -115,6 +116,12 @@ class PanelApiTest extends TestCase
         $accountant = $this->user('finance', 'Accountant');
         Passport::actingAs($accountant);
         $this->getJson('/api/v1/admin/reports/sales')->assertOk()->assertJsonPath('sales_rials', '720000');
+        $this->getJson('/api/v1/admin/reports/sales?status=payment_review')->assertOk()
+            ->assertJsonPath('sales_rials', '0')->assertJsonPath('paid_orders', 0)->assertJsonPath('review_orders', 1)
+            ->assertJsonPath('by_buyer.total', 1)->assertJsonPath('by_buyer.data.0.id', $buyers[1]->id);
+        $this->getJson('/api/v1/admin/payments')->assertOk()->assertJsonPath('paid', 1)
+            ->assertJsonPath('review', 1)->assertJsonPath('failed', 0)->assertJsonPath('paid_rials', '720000')
+            ->assertJsonPath('review_rials', '720000');
         $usage = $this->getJson('/api/v1/admin/users/'.$buyers[0]->id.'/coupon-usage')->assertOk()->json('data.0');
         $this->assertSame('percentage', $usage['coupon_type']);
         $this->assertEquals(80000, $usage['saved_rials']);
@@ -217,23 +224,30 @@ class PanelApiTest extends TestCase
         $customer = $this->user('customer');
         Passport::actingAs($customer);
         $ticket = $this->postJson('/api/v1/tickets', ['subject' => 'ارسال', 'body' => 'سؤال'])->assertCreated()->json('id');
+        $this->getJson('/api/v1/admin/pending-counts')->assertForbidden();
+        $comment = DB::table('comments')->insertGetId(['product_id' => $product['id'], 'user_id' => $customer->id,
+            'text' => 'نظر خریدار', 'status' => 0]);
         $this->postJson('/api/v1/favorite', ['product_id' => $product['id']])->assertSuccessful();
         DB::table('rates')->insert(['user_id' => $customer->id, 'product_id' => $product['id'], 'rating' => 4]);
         app(RecalculateRatings::class)->handle();
         $this->assertDatabaseHas('rate_products', ['product_id' => $product['id'], 'totalrating' => '4']);
         $employee = $this->user('staff', 'Employee');
         Passport::actingAs($employee);
+        $this->getJson('/api/v1/admin/pending-counts')->assertOk()->assertExactJson(['tickets' => 1, 'comments' => 1]);
         $this->getJson('/api/v1/tickets')->assertOk()->assertJsonPath('data.0.owner_username', 'customer');
         $this->getJson('/api/v1/tickets?status=waiting&limit=10')->assertOk()
             ->assertJsonPath('data.0.answer_status', 'waiting')->assertJsonPath('per_page', 10);
         $this->postJson('/api/v1/tickets', ['subject' => 'موضوع', 'body' => 'متن'])->assertForbidden();
         $this->postJson('/api/v1/tickets/'.$ticket.'/messages', ['body' => 'پاسخ'])->assertNoContent();
+        $this->putJson('/api/v1/comment/'.$comment, ['text' => 'نظر خریدار', 'status' => 1])->assertSuccessful();
+        $this->getJson('/api/v1/admin/pending-counts')->assertOk()->assertExactJson(['tickets' => 0, 'comments' => 0]);
         $date = now('Asia/Tehran')->toDateString();
         $this->getJson('/api/v1/tickets?status=answered&from='.$date.'&to='.$date)->assertOk()
             ->assertJsonPath('data.0.answer_status', 'answered');
         $this->getJson('/api/v1/tickets/'.$ticket)->assertOk()
             ->assertJsonPath('messages.data.0.author_username', 'customer')
-            ->assertJsonPath('messages.data.1.author_username', 'staff');
+            ->assertJsonPath('messages.data.1.author_username', 'staff')
+            ->assertJsonPath('messages.data.1.quoted_body', 'سؤال');
         $this->getJson('/api/v1/admin/favorites')->assertForbidden();
         $this->deleteJson('/api/v1/product/'.$product['id'])->assertForbidden();
         Passport::actingAs($admin);
@@ -241,6 +255,8 @@ class PanelApiTest extends TestCase
         Passport::actingAs($customer);
         $this->postJson('/api/v1/tickets/'.$ticket.'/messages', ['body' => 'سؤال تازه دارم'])->assertNoContent();
         $this->getJson('/api/v1/tickets?status=waiting')->assertOk()->assertJsonPath('data.0.answer_status', 'waiting');
+        Passport::actingAs($employee);
+        $this->getJson('/api/v1/admin/pending-counts')->assertOk()->assertExactJson(['tickets' => 1, 'comments' => 0]);
     }
 
     public function test_product_removal_preserves_paid_invoice_and_cancels_unpaid_order(): void
@@ -272,6 +288,8 @@ class PanelApiTest extends TestCase
             ->assertJsonPath('data.0.invoice_number', $paid->id)->assertJsonPath('per_page', 10);
         $this->getJson('/api/v1/admin/invoices/'.$paid->id)->assertOk()->assertJsonPath('invoice_number', $paid->id)
             ->assertJsonPath('invoice_number_display', '0001');
+        $this->getJson('/api/v1/admin/reports/sales/'.$buyers[0]->id)->assertOk()
+            ->assertJsonPath('orders.data.0.invoice_number_display', '0001');
         $invoiceNumber = '۰۰۰۱';
         $this->getJson('/api/v1/admin/invoices?search='.urlencode($invoiceNumber))->assertOk()->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.invoice_number', $paid->id);
@@ -328,6 +346,11 @@ class PanelApiTest extends TestCase
         $weight = $this->postJson('/api/v1/weight', ['weight_unit_id' => $unit, 'unit_amount' => 250])->assertCreated()
             ->assertJsonPath('data.weight_unit_id', $unit)->json('data.id');
         $this->assertDatabaseHas('weights', ['id' => $weight, 'unit_amount' => 250, 'weight_value' => 1.152]);
+        $gram = DB::table('weight_units')->where('name', 'گرم')->value('id');
+        $this->postJson('/api/v1/weight', ['weight_unit_id' => $gram, 'unit_amount' => 250])->assertCreated();
+        $this->getJson('/api/v1/weight?weight_unit_id='.$unit.'&limit=10')->assertOk()
+            ->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.unit_name', 'مثقال');
+        $this->getJson('/api/v1/weight?weight_unit_id=999999')->assertUnprocessable();
         $date = now('Asia/Tehran')->addDay()->toDateString();
         $this->putJson('/api/v1/promotion/discount/all/products/price', ['status' => 1, 'type' => 'percentage', 'amount' => 10,
             'start_date' => $date, 'end_date' => $date])->assertOk()->assertJsonPath('status', true)->assertJsonPath('active', false);
@@ -350,13 +373,154 @@ class PanelApiTest extends TestCase
         ])->assertUnprocessable()->assertJsonValidationErrors('end_date');
     }
 
+    public function test_weight_form_saves_a_new_unit_and_amount_together_and_updates_only_the_selected_weight(): void
+    {
+        Passport::actingAs($this->user('weight-owner', 'Admin'));
+        $input = ['unit_name' => '  مثقال  ', 'unit_amount' => '2.125'];
+        $first = $this->postJson('/api/v1/weight', $input)->assertCreated()
+            ->assertJsonPath('data.unit_name', 'مثقال')->assertJsonPath('data.label', '2.125 مثقال')->json('data');
+        $this->assertDatabaseHas('weight_units', ['id' => $first['weight_unit_id'], 'name' => 'مثقال', 'kilograms' => null]);
+        $this->assertDatabaseHas('weights', ['id' => $first['id'], 'unit_amount' => 2.125, 'weight_value' => null]);
+        $this->postJson('/api/v1/weight', $input)->assertCreated()->assertJsonPath('data.id', $first['id']);
+        $second = $this->postJson('/api/v1/weight', ['unit_name' => 'مثقال', 'unit_amount' => 4])
+            ->assertCreated()->assertJsonPath('data.weight_unit_id', $first['weight_unit_id'])->json('data.id');
+        $this->assertDatabaseCount('weights', 2);
+
+        $url = '/api/v1/weight/'.$first['id'];
+        $this->putJson($url, ['unit_name' => 'مثقال', 'unit_amount' => 4])->assertConflict();
+        $this->assertDatabaseHas('weights', ['id' => $first['id'], 'unit_amount' => 2.125]);
+        $updated = $this->putJson($url, ['unit_name' => 'سوت', 'unit_amount' => '0.000123'])->assertOk()
+            ->assertJsonPath('data.id', $first['id'])->assertJsonPath('data.unit_name', 'سوت')
+            ->assertJsonPath('data.title', '0.000123 سوت')->json('data');
+        $this->getJson('/api/v1/weight?weight_unit_id='.$updated['weight_unit_id'])->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $first['id']);
+        $this->getJson('/api/v1/weight/'.$second)->assertOk()->assertJsonPath('data.unit_name', 'مثقال');
+        $this->assertDatabaseCount('weights', 2);
+        $this->putJson($url, ['unit_name' => 'گرم', 'unit_amount' => '250'])->assertOk();
+        $this->assertDatabaseHas('weights', ['id' => $first['id'], 'weight_value' => 0.25, 'unit_amount' => 250]);
+        $this->putJson($url, ['weight_unit_id' => $first['weight_unit_id'], 'unit_amount' => '5'])->assertOk()
+            ->assertJsonPath('data.title', '5 مثقال');
+    }
+
+    public function test_new_weight_unit_is_not_saved_for_invalid_or_unauthorized_requests(): void
+    {
+        Passport::actingAs($this->user('catalog-owner', 'SuperAdmin'));
+        $gram = DB::table('weight_units')->where('name', 'گرم')->value('id');
+        $id = $this->postJson('/api/v1/weight', ['weight_unit_id' => $gram, 'unit_amount' => 1])->assertCreated()->json('data.id');
+        $pending = ['unit_name' => 'واحد آزمایشی'];
+        $this->postJson('/api/v1/weight', $pending)->assertUnprocessable()->assertJsonValidationErrors('unit_amount');
+        $this->postJson('/api/v1/weight', ['unit_name' => '  ', 'unit_amount' => 2])->assertUnprocessable()
+            ->assertJsonValidationErrors('unit_name');
+        $this->putJson('/api/v1/weight/'.$id, $pending + ['unit_amount' => 0])->assertUnprocessable()
+            ->assertJsonPath('errors.unit_amount.0', 'مقدار وزن باید بیشتر از صفر باشد.');
+        $this->putJson('/api/v1/weight/'.$id, $pending + ['unit_amount' => 2, 'weight_unit_id' => $gram])->assertUnprocessable();
+        Passport::actingAs($this->user('stock-only', 'Warehouse'));
+        $this->postJson('/api/v1/weight', $pending + ['unit_amount' => 2])->assertForbidden();
+        $this->assertDatabaseMissing('weight_units', ['name' => $pending['unit_name']]);
+        $this->assertDatabaseHas('weights', ['id' => $id, 'weight_unit_id' => $gram, 'unit_amount' => 1]);
+    }
+
+    public function test_inline_product_options_are_reused_and_only_new_categories_get_parents(): void
+    {
+        Passport::actingAs($this->user('catalog-stock', 'Warehouse'));
+        $entry = ['name' => 'شلوار زاپ دار', 'parent_name' => 'پوشاک'];
+        $variant = ['color_name' => 'سرمه‌ای', 'size_name' => 'XL', 'material_name' => 'جين',
+            'weight_unit_name' => 'مثقال', 'weight_amount' => '12.5', 'price' => '20,000', 'quantity' => 2];
+        $payload = ['name' => 'شلوار', 'status' => true, 'new_categories' => [$entry, $entry],
+            'variants' => [$variant, ['size_name' => 'L', 'material_name' => 'جین'] + $variant]];
+        $product = $this->post('/api/v1/product', [
+            'new_categories' => json_encode($payload['new_categories']),
+            'variants' => json_encode($payload['variants']),
+        ] + $payload, ['Accept' => 'application/json'])->assertCreated()->assertJsonCount(1, 'data.category_id')->json('data');
+        $parent = DB::table('categories')->where('name', 'پوشاک')->value('id');
+        $this->assertNotNull($parent);
+        $this->assertDatabaseHas('categories', ['name' => 'شلوار زاپ دار', 'parent_id' => $parent]);
+        $this->assertDatabaseHas('colors', ['name' => 'سرمه‌ای', 'code' => '']);
+        $this->assertSame($product['variants'][0]['color_id'], $product['variants'][1]['color_id']);
+        $this->assertSame($product['variants'][0]['weight_id'], $product['variants'][1]['weight_id']);
+        $url = '/api/v1/product/'.$product['id'];
+        $payload['variants'][0]['size_name'] = ' xl ';
+        $payload['new_categories'] = [['name' => 'شلوار  زاپ دار', 'parent_name' => 'بی‌استفاده'],
+            ['name' => 'رسمی', 'parent_id' => $parent], ['name' => 'مردانه']];
+        $this->putJson($url, $payload)->assertOk()->assertJsonCount(3, 'data.category_id')
+            ->assertJsonPath('data.variants.0.id', $product['variants'][0]['id']);
+        $this->assertDatabaseCount('categories', 4);
+        $this->assertDatabaseHas('categories', ['name' => 'رسمی', 'parent_id' => $parent]);
+        $this->assertDatabaseHas('categories', ['name' => 'مردانه', 'parent_id' => null]);
+        $this->assertDatabaseHas('categories', ['name' => 'شلوار زاپ دار', 'parent_id' => $parent]);
+        $this->assertDatabaseCount('materials', 1);
+        $this->assertDatabaseCount('colors', 1);
+        $this->assertDatabaseCount('weights', 1);
+        $this->assertDatabaseCount('sizes', 2);
+        $this->putJson($url, ['variants' => [['color_name' => 'سبز', 'color_code' => '#00ff00'] + $variant]])->assertOk();
+        $this->assertDatabaseHas('colors', ['name' => 'سبز', 'code' => '#00ff00']);
+        $this->putJson($url, ['new_categories' => [['name' => 'اول', 'parent_name' => 'دوم'],
+            ['name' => 'دوم', 'parent_name' => 'اول']]])->assertUnprocessable();
+        $this->putJson($url, ['new_categories' => [['name' => 'نباید ذخیره شود']], 'variants' => [$variant, $variant]])
+            ->assertUnprocessable();
+        $this->assertDatabaseCount('categories', 4);
+        $this->putJson($url, ['category_id' => [], 'new_categories' => []])->assertOk()->assertJsonCount(0, 'data.category_id');
+    }
+
+    public function test_bulk_price_increase_updates_all_active_variants_and_recalculates_discounts_atomically(): void
+    {
+        $user = $this->user('prices', 'Warehouse');
+        Passport::actingAs($user);
+        $first = $this->postJson('/api/v1/product', ['name' => 'اول', 'status' => 1, 'variants' => [
+            ['size_name' => 'L', 'price' => 10000, 'quantity' => 0, 'amount' => 20, 'type' => 'percentage'],
+            ['size_name' => 'XL', 'price' => 20000, 'quantity' => 2, 'amount' => 300, 'type' => 'fixed'],
+        ]])->assertCreated()->json('data');
+        $second = $this->postJson('/api/v1/product', ['name' => 'دوم', 'status' => 1, 'price' => 40000, 'quantity' => 4])
+            ->assertCreated()->json('data');
+        $other = $this->postJson('/api/v1/product', ['name' => 'سوم', 'status' => 1, 'price' => 99000000000, 'quantity' => 1])
+            ->assertCreated()->json('data');
+        $url = '/api/v1/product/increase-prices';
+        $data = ['product_ids' => [$first['id'], $second['id'], $second['id']], 'type' => 'percentage', 'amount' => '12.50'];
+        $this->postJson($url, $data)->assertOk()->assertExactJson(['products' => 2, 'variants' => 3]);
+        $this->getJson('/api/v1/product/'.$first['id'])->assertOk()
+            ->assertJsonPath('data.variants.0.payable_price', 9000)->assertJsonPath('data.variants.1.payable_price', 22200);
+        $this->assertDatabaseHas('properties', ['product_id' => $second['id'], 'price' => 45000, 'discounted_price' => null]);
+        DB::table('promotions')->update(['status' => true, 'type' => 'percentage', 'amount' => 10]);
+        $data['amount'] = 750;
+        $data['type'] = 'fixed';
+        $this->postJson($url, $data)->assertOk();
+        $this->getJson('/api/v1/product/'.$first['id'])->assertOk()->assertJsonPath('data.variants.0.payable_price', 10800);
+        $this->assertDatabaseHas('properties', ['product_id' => $first['id'], 'price' => 12000, 'discounted_price' => 9600]);
+        $this->postJson($url, ['amount' => '0.1'] + $data)->assertUnprocessable();
+        $this->postJson($url, ['amount' => -1] + $data)->assertUnprocessable();
+        $this->postJson($url, ['product_ids' => []] + $data)->assertUnprocessable();
+        $this->postJson($url, ['product_ids' => [$first['id'], 9999]] + $data)->assertUnprocessable();
+        $this->postJson($url, ['product_ids' => [$first['id'], $other['id']]] + $data)->assertUnprocessable();
+        $this->assertDatabaseHas('properties', ['product_id' => $first['id'], 'price' => 12000, 'quantity' => 0]);
+        $this->assertDatabaseHas('properties', ['product_id' => $other['id'], 'price' => 99000000000]);
+        $this->getJson('/api/v1/admin/pending-counts')->assertForbidden();
+        Passport::actingAs($this->user('no-prices', 'Accountant'));
+        $this->postJson($url, $data)->assertForbidden();
+    }
+
+    public function test_price_increase_rolls_back_earlier_batches_and_leaves_retired_variants_untouched(): void
+    {
+        Passport::actingAs($this->user('bulk-admin', 'Admin'));
+        $product = Product::create(['name' => 'آزمون گروهی', 'status' => true]);
+        $base = ['product_id' => $product->id, 'price' => 10000, 'quantity' => 2];
+        DB::table('properties')->insert(array_fill(0, 250, $base));
+        $last = Property::create(['price' => 99000000000] + $base);
+        $previous = Property::create(['active' => false] + $base);
+        $input = ['product_ids' => [$product->id], 'type' => 'fixed', 'amount' => 700];
+        $this->postJson('/api/v1/product/increase-prices', $input)->assertUnprocessable();
+        $this->assertSame(250, $product->properties()->where('price', 10000)->count());
+        $last->update(['price' => 10000]);
+        $this->postJson('/api/v1/product/increase-prices', $input)->assertOk()->assertJsonPath('variants', 251);
+        $this->assertSame(251, $product->properties()->where('price', 10700)->count());
+        $this->assertEquals(10000, $previous->fresh()->price);
+    }
+
     public function test_product_editor_accepts_weight_amount_without_a_prior_catalog_entry(): void
     {
         $admin = $this->user('weight-owner', 'SuperAdmin');
         Passport::actingAs($admin);
         $product = $this->product();
-        $editor = $this->user('product-editor', 'Employee');
-        $editor->givePermissionTo('products.update');
+        $editor = $this->user('product-editor', 'Warehouse');
         $unit = DB::table('weight_units')->where('name', 'گرم')->value('id');
         Passport::actingAs($editor);
         $variants = [[
@@ -448,7 +612,7 @@ class PanelApiTest extends TestCase
 
         Passport::actingAs($this->user('dashboard-employee', 'Employee'));
         $this->getJson('/api/v1/admin/dashboard')->assertOk()->assertJsonMissingPath('sales')
-            ->assertJsonPath('support.waiting', 1)->assertJsonPath('orders.counts.paid', 1);
+            ->assertJsonPath('support.waiting', 1)->assertJsonMissingPath('orders')->assertJsonMissingPath('stock');
 
         Passport::actingAs($this->user('dashboard-finance', 'Accountant'));
         $this->getJson('/api/v1/admin/dashboard')->assertOk()->assertJsonMissingPath('support')->assertJsonPath('sales.count', 1);
@@ -510,7 +674,7 @@ class PanelApiTest extends TestCase
         $this->getJson('/api/v1/orders/'.$order['id'])->assertOk()->assertJsonPath('status', 'cancelled');
         $this->assertDatabaseCount('cart_items', 1);
         $this->postJson('/api/v1/payments/'.$order['number'].'/verify', ['provider_token' => 'unused'])->assertServiceUnavailable();
-        Passport::actingAs($this->user('moderator', 'Moderator'));
+        Passport::actingAs($this->user('moderator', 'Employee'));
         $this->putJson('/api/v1/comment/'.$id, ['text' => 'ویرایش', 'status' => 1])->assertOk();
         $this->assertDatabaseHas('comments', ['id' => $id, 'text' => 'ویرایش', 'user_id' => $customer->id]);
         $this->deleteJson('/api/v1/comment/'.$id)->assertOk();
@@ -556,7 +720,328 @@ class PanelApiTest extends TestCase
             ->assertJsonPath('data.0.notices.0.message', 'موجودی «شلوار آبی» تمام شد و از سبد خرید حذف شد.');
     }
 
-    public function test_invitation_and_independent_product_permissions(): void
+    public function test_daily_order_document_uses_customer_and_tehran_day(): void
+    {
+        Passport::actingAs($admin = $this->user('daily-invoice-admin', 'SuperAdmin'));
+        $buyer = $this->user('daily-invoice-buyer');
+        $make = fn ($user, $date, $status, $number = null) => DB::table('orders')->insertGetId([
+            'user_id' => $user->id, 'number' => Str::uuid(), 'request_key' => Str::uuid(),
+            'status' => $status, 'buyer' => '{}', 'seller' => '{}', 'invoice_number' => $number,
+            'paid_at' => $number ? $date : null, 'created_at' => $date, 'subtotal' => 100,
+            'total' => 100, 'item_discount' => 0, 'coupon_discount' => 0,
+        ]);
+        $first = $make($buyer, '2026-04-04 20:30:01', 'paid', 1);
+        $second = $make($buyer, '2026-04-05 13:15:00', 'paid', 2);
+        $pending = $make($buyer, '2026-04-05 14:15:00', 'pending');
+        $make($buyer, '2026-04-04 20:29:59', 'paid', 3);
+        $make($admin, '2026-04-05 13:15:00', 'paid', 4);
+        $url = '/api/v1/admin/orders/'.$first;
+        $this->getJson($url.'/day')->assertOk()->assertJsonCount(3, 'orders')->assertJsonPath('paid_total', '200')
+            ->assertJsonPath('orders.0.id', $pending)->assertJsonPath('orders.1.id', $second)
+            ->assertJsonPath('orders.2.invoice_number_display', '0001');
+        $pdf = $this->get($url.'/day-invoices.pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $pdf->getContent());
+        Passport::actingAs($buyer);
+        $this->getJson($url.'/day')->assertForbidden();
+    }
+
+    public function test_favorite_preserves_the_selected_variant(): void
+    {
+        Passport::actingAs($this->user('favorite-catalog-admin', 'Admin'));
+        $product = $this->product();
+        $id = $product['id'];
+        Passport::actingAs($this->user('favorite-variant-buyer'));
+        foreach ([$product['variants'][0]['id'], $product['variants'][1]['id'], $product['variants'][0]['id']] as $variant) {
+            $this->postJson('/api/v1/favorite', ['product_id' => $id, 'property_id' => $variant])->assertCreated();
+        }
+        $this->postJson('/api/v1/favorite', ['product_id' => $id, 'property_id' => 99999])->assertJsonValidationErrors('property_id');
+        $this->getJson('/api/v1/favorite?include_product=1')->assertOk()->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.variant.size', 'XL')->assertJsonPath('data.1.variant.size', 'L');
+        $selection = '/api/v1/favorite/selection?products[]='.$id;
+        $saved = $this->getJson($selection)->assertOk()->assertJsonCount(2)->json();
+        $this->deleteJson('/api/v1/favorite/'.$saved[0]['id'])->assertSuccessful();
+        $this->getJson($selection)->assertOk()->assertJsonCount(1)->assertJsonPath('0.id', $saved[1]['id']);
+        Passport::actingAs($this->user('another-favorite-buyer'));
+        $this->getJson($selection)->assertOk()->assertJsonCount(0);
+        $this->deleteJson('/api/v1/favorite/'.$saved[1]['id'])->assertForbidden();
+    }
+
+    public function test_storefront_review_validates_rating_and_queues_comment_for_moderation(): void
+    {
+        Passport::actingAs($this->user('reviews-admin', 'Admin'));
+        $product = $this->product();
+        $id = $product['id'];
+        Passport::actingAs($customer = $this->user('review-author'));
+        $data = ['product_id' => $id, 'text' => 'دوخت مناسبی دارد.'];
+        $this->postJson('/api/v1/comment/review', $data + ['rating' => 6])->assertJsonValidationErrors('rating');
+        $this->assertDatabaseCount('comments', 0);
+        $this->postJson('/api/v1/comment/review', $data + ['rating' => 4])->assertCreated();
+        $this->assertDatabaseHas('rates', ['user_id' => $customer->id, 'product_id' => $id, 'rating' => 4]);
+        $this->assertDatabaseHas('comments', $data + ['user_id' => $customer->id, 'status' => 0]);
+        $this->getJson('/api/v1/storefront/products/'.$id)->assertOk()->assertJsonCount(0, 'comments');
+    }
+
+    public function test_catalog_brands_discounted_filter_and_disabled_picker(): void
+    {
+        $brands = '/api/v1/admin/brands';
+        $offers = '/api/v1/admin/showcase';
+        Passport::actingAs($this->user('brand-admin', 'Admin'));
+        $a = $this->postJson($brands, ['name' => 'آبان'])->assertCreated()->json('id');
+        $b = $this->postJson($brands, ['name' => 'سها'])->assertCreated()->json('id');
+        $this->postJson($brands, ['name' => 'سها'])->assertUnprocessable();
+        $this->putJson($brands.'/'.$a, ['name' => 'پایا'])->assertOk();
+        $product = $this->product();
+        $id = $product['id'];
+        $this->putJson('/api/v1/product/'.$id, ['brand_ids' => [$a, $b]])->assertOk()->assertJsonCount(2, 'data.brands');
+        $this->deleteJson($brands.'/'.$a)->assertUnprocessable();
+        $this->getJson('/api/v1/storefront/products/'.$id)->assertOk()->assertJsonCount(2, 'brands');
+        $this->putJson('/api/v1/product/'.$id, ['brand_ids' => [$a], 'new_brands' => ['پایا', 'راد', ' راد ']])
+            ->assertOk()->assertJsonCount(2, 'data.brands');
+        $this->assertDatabaseCount('brands', 3);
+        $this->getJson('/api/v1/storefront/home')->assertOk()->assertJsonCount(2, 'new.0.variants')
+            ->assertJsonPath('new.0.selected_id', $product['variants'][0]['id']);
+        $this->putJson('/api/v1/product/'.$id, ['brand_ids' => [], 'status' => 0])->assertOk()->assertJsonCount(0, 'data.brands');
+        $this->deleteJson($brands.'/'.$a)->assertOk();
+        $this->postJson('/api/v1/product', ['name' => 'بدون تخفیف', 'status' => 1,
+            'variants' => [['price' => 3000, 'quantity' => 1]]])->assertCreated();
+        $this->getJson('/api/v1/product?is_sale=1')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $id);
+        $this->getJson($offers.'/products?section=offers')->assertOk()->assertJsonPath('data.0.available', false)
+            ->assertJsonPath('data.0.reason', 'محصول غیرفعال است.');
+        $this->getJson('/api/v1/storefront/products?sale=1')->assertOk()->assertJsonPath('products.total', 0);
+        $this->putJson($offers.'/offers', ['product_ids' => [$id], 'start_local' => now('Asia/Tehran')->format('Y-m-d H:i'),
+            'deadline_local' => now('Asia/Tehran')->addDay()->format('Y-m-d H:i')])->assertJsonValidationErrors('product_ids');
+        DB::table('colors')->insert(['name' => 'بی‌کد', 'code' => '']);
+        $this->getJson('/api/v1/admin/pending-counts')->assertOk()->assertJsonPath('colors', 1);
+        Passport::actingAs($this->user('brand-support', 'Employee'));
+        $this->getJson($brands)->assertForbidden();
+    }
+
+    public function test_showcase_selection_discounts_visibility_and_footer_permissions(): void
+    {
+        $api = '/api/v1/admin/showcase';
+        $home = '/api/v1/storefront/home';
+        Passport::actingAs($this->user('showcase-warehouse', 'Warehouse'));
+        $this->getJson($api)->assertForbidden();
+        $this->putJson($api.'/footer', [])->assertForbidden();
+        Passport::actingAs($this->user('showcase-owner', 'Admin'));
+        $product = $this->product();
+        $other = $this->postJson('/api/v1/product', ['name' => 'ساده', 'status' => 1,
+            'variants' => [['price' => 2000, 'quantity' => 3]]])->assertCreated()->json('data.id');
+        $id = $product['id'];
+        $this->getJson($api.'/products?section=offers')->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson($api.'/products?section=bestsellers&q='.urlencode('ساده'))->assertOk()->assertJsonPath('data.0.id', $other);
+        $deadline = now('Asia/Tehran')->addHours(2)->format('Y-m-d H:i');
+        $this->putJson($api.'/offers', ['product_ids' => [$other], 'deadline_local' => $deadline])->assertUnprocessable();
+        $this->putJson($api.'/offers', ['product_ids' => [$id]])->assertUnprocessable();
+        $this->putJson($api.'/offers', ['product_ids' => [$id], 'deadline_local' => '2020-01-01 10:00'])->assertUnprocessable();
+        $start = now('Asia/Tehran')->addMinutes(15)->format('Y-m-d H:i');
+        $this->putJson($api.'/offers', ['product_ids' => [$id], 'start_local' => now('Asia/Tehran')->subDay()->format('Y-m-d H:i'),
+            'deadline_local' => $deadline])->assertJsonValidationErrors('start_local');
+        $this->putJson($api.'/offers', ['product_ids' => [$id], 'start_local' => $deadline,
+            'deadline_local' => $start])->assertJsonValidationErrors('deadline_local');
+        $this->putJson($api.'/offers', ['product_ids' => [$id], 'start_local' => $start, 'deadline_local' => $deadline])->assertOk();
+        $this->getJson($home)->assertOk()->assertJsonCount(0, 'offers');
+        $this->travel(16)->minutes();
+        $this->putJson($api.'/latest', ['product_ids' => [$other, $other]])->assertUnprocessable();
+        $this->putJson($api.'/latest', ['product_ids' => range(1, 11)])->assertJsonValidationErrors('product_ids');
+        $this->putJson($api.'/latest', ['product_ids' => [$id]])->assertOk();
+        $this->putJson($api.'/bestsellers', ['product_ids' => [$other]])->assertOk();
+        $this->putJson($api.'/footer', ['instagram' => 'https://instagram.com.example.org/shop'])->assertUnprocessable();
+        $this->putJson($api.'/footer', ['telegram' => 'https://t.me/shop', 'password' => 'hidden'])->assertOk();
+        $this->getJson($api)->assertOk()->assertJsonPath('deadline_local', $deadline)->assertJsonPath('offers.0.id', $id);
+        $this->getJson($home)->assertOk()->assertJsonPath('new.0.id', $id)->assertJsonPath('new.1.id', $other)
+            ->assertJsonPath('offers.0.price', 800000)->assertJsonPath('bestsellers.0.id', $other)
+            ->assertJsonPath('footer.telegram', 'https://t.me/shop')->assertJsonMissingPath('footer.password');
+        $this->getJson('/api/v1/storefront/products?section=offers')->assertOk()->assertJsonPath('products.total', 1);
+        $this->travel(3)->hours();
+        $this->getJson($home)->assertOk()->assertJsonCount(0, 'offers')->assertJsonPath('sale.0.price', 800000);
+        $this->travelBack();
+        $buyer = $this->user('showcase-favorites');
+        $favorite = \Modules\Favorite\Models\Favorite::create(['product_id' => $id, 'user_id' => $buyer->id]);
+        Passport::actingAs($buyer);
+        $this->getJson('/api/v1/favorite?include_product=1')->assertOk()->assertJsonCount(1, 'data');
+        Property::where('product_id', $id)->update(['quantity' => 0]);
+        $this->getJson('/api/v1/favorite?include_product=1')->assertOk()->assertJsonCount(0, 'data');
+        $this->assertModelExists($favorite);
+        Passport::actingAs($this->user('clear-showcase', 'Admin'));
+        $this->getJson($home)->assertOk()->assertJsonCount(0, 'offers')->assertJsonCount(1, 'new');
+        $this->getJson('/api/v1/storefront/products')->assertOk()->assertJsonPath('products.total', 1);
+        $this->putJson($api.'/offers', ['product_ids' => []])->assertOk();
+    }
+
+    public function test_showcase_ranks_paid_units_by_window_and_combines_manual_choices(): void
+    {
+        Passport::actingAs($admin = $this->user('sales-window-owner', 'SuperAdmin'));
+        $api = '/api/v1/admin/showcase';
+        $home = '/api/v1/storefront/home';
+        $first = $this->product()['id'];
+        $child = DB::table('categories')->value('id');
+        $parent = DB::table('categories')->insertGetId(['name' => 'والد']);
+        DB::table('categories')->where('id', $child)->update(['parent_id' => $parent]);
+        Product::find($first)->categories()->attach($parent);
+        $second = $this->postJson('/api/v1/product', ['name' => 'پیراهن', 'status' => 1,
+            'variants' => [['price' => 3000, 'quantity' => 5]]])->assertCreated()->json('data.id');
+        foreach ([[$first, 2, 10, 'paid'], [$second, 5, 65, 'paid'], [$first, 6, 96, 'paid'],
+            [$second, 20, 1, 'cancelled'], [$second, 10, 2, 'pending']] as [$id, $quantity, $days, $status]) {
+            $order = DB::table('orders')->insertGetId(['user_id' => $admin->id, 'number' => Str::uuid(),
+                'request_key' => Str::uuid(), 'status' => $status, 'buyer' => '{}', 'seller' => '{}',
+                'paid_at' => now()->subDays($days), 'subtotal' => 500, 'total' => 500, 'item_discount' => 0, 'coupon_discount' => 0]);
+            DB::table('order_lines')->insert(['order_id' => $order, 'product_id' => $id,
+                'property_id' => Product::find($id)->properties()->first()->id, 'quantity' => $quantity, 'snapshot' => '{}']);
+        }
+        $this->getJson($api.'/products?section=bestsellers&days=30')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.sold_quantity', 2);
+        $this->getJson($api.'/products?section=bestsellers&days=90')->assertOk()
+            ->assertJsonPath('data.0.id', $second)->assertJsonPath('data.0.sold_quantity', 5);
+        $this->getJson($api.'/products?section=categories&days=30')->assertOk()->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.1.sold_quantity', 2);
+        $this->putJson($api.'/categories', ['category_ids' => [$parent], 'fill_days' => 30])->assertOk();
+        $this->putJson($api.'/bestsellers', ['product_ids' => [$first], 'fill_days' => 90])->assertOk();
+        $this->getJson($home)->assertOk()->assertJsonCount(2, 'top_categories')->assertJsonPath('top_categories.0.id', $parent)
+            ->assertJsonCount(2, 'bestsellers')->assertJsonPath('bestsellers.0.id', $first)->assertJsonPath('bestsellers.1.id', $second);
+        $this->getJson('/api/v1/storefront/products?section=bestsellers')->assertOk()->assertJsonPath('products.total', 2);
+        $this->putJson($api.'/bestsellers', ['product_ids' => [$second], 'fill_days' => 30])->assertOk();
+        $this->getJson($home)->assertOk()->assertJsonCount(2, 'bestsellers')->assertJsonPath('bestsellers.0.id', $second);
+        $this->getJson($api)->assertOk()->assertJsonPath('categories.0.id', $parent)->assertJsonPath('bestsellers_days', 30);
+        $this->getJson('/api/v1/storefront/products?q='.urlencode('والد'))->assertOk()->assertJsonPath('products.total', 1);
+    }
+
+    public function test_storefront_blog_drafts_preview_limit_and_slider_upload(): void
+    {
+        Passport::actingAs($this->user('blog-editor', 'Admin'));
+        $image = fn () => UploadedFile::fake()->createWithContent('demo.png', base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='));
+        $input = ['title' => 'انتخاب پوشاک', 'body' => str_repeat('ر', 100), 'published' => false];
+        $admin = '/api/v1/admin/blog';
+        $this->postJson($admin, $input)->assertJsonValidationErrors('image');
+        $id = $this->postJson($admin, [...$input, 'image' => $image()])->assertCreated()->json('id');
+        $this->getJson('/api/v1/storefront/blog/'.$id)->assertNotFound();
+        $this->putJson($admin.'/'.$id, [...$input, 'published' => true, 'topic' => 'پوشاک'])->assertOk();
+        $this->getJson('/api/v1/storefront/blog?q='.urlencode('انتخاب').'&topic='.urlencode('پوشاک').'&sort=old')
+            ->assertOk()->assertJsonPath('topics.0.topic', 'پوشاک')->assertJsonPath('total', 1);
+        $this->getJson('/api/v1/storefront/blog?q=absent')->assertOk()->assertJsonPath('total', 0);
+        $this->getJson('/api/v1/storefront/blog')->assertOk()->assertJsonPath('data.0.excerpt', str_repeat('ر', 75));
+        $this->getJson('/api/v1/storefront/home')->assertOk()->assertJsonPath('posts.0.id', $id);
+        $this->getJson('/api/v1/storefront/blog/'.$id)->assertOk()->assertJsonPath('body', $input['body']);
+        $this->getJson('/api/v1/storefront/blog?sort=popular')->assertOk()->assertJsonPath('data.0.views', 1);
+        $this->putJson($admin.'/'.$id, ['title' => 'متن قالب‌دار', 'published' => true,
+            'body_html' => '<p onclick="ignore()"><strong>لباس</strong><span style="font-size:24px;position:fixed"> نو</span><script>ignore()</script></p>',
+        ])->assertOk();
+        $this->getJson('/api/v1/storefront/blog/'.$id)->assertOk()
+            ->assertJsonPath('body_html', '<p><strong>لباس</strong><span style="font-size:24px"> نو</span></p>')
+            ->assertJsonPath('body', 'لباس نو');
+        $this->deleteJson($admin.'/'.$id)->assertOk();
+        $this->getJson('/api/v1/storefront/blog/'.$id)->assertNotFound();
+        $selected = $this->postJson('/api/v1/slider/homepage', ['positions' => [null, null, null, null],
+            'photos' => [0 => $image(), 3 => $image()]])->assertOk()->assertJsonCount(2, 'selected')->json('selected');
+        try {
+            $this->getJson('/api/v1/storefront/home')->assertOk()->assertJsonPath('slides.1.id', $selected[1]);
+            $this->postJson('/api/v1/slider/homepage', ['positions' => [$selected[1], null, null, null]])
+                ->assertOk()->assertJsonCount(1, 'selected');
+        } finally {
+            foreach (DB::table('sliders')->whereIn('id', $selected)->pluck('slider_image_url') as $path) {
+                File::delete(public_path($path));
+            }
+        }
+    }
+
+    public function test_storefront_mobile_signup_and_recovery_with_fake_sms(): void
+    {
+        $api = '/api/v1/storefront/auth/';
+        $input = ['name' => 'خریدار نمونه', 'mobile' => '09123450093', 'password' => 'ExamplePass123',
+            'password_confirmation' => 'ExamplePass123'];
+        $sms = new class extends \Modules\Auth\Services\CustomerSms
+        {
+            public string $code;
+            public bool $enabled = false;
+
+            public function available(): bool
+            {
+                return $this->enabled;
+            }
+
+            public function send(string $mobile, string $code): void
+            {
+                $this->code = $code;
+            }
+        };
+        $this->app->instance(\Modules\Auth\Services\CustomerSms::class, $sms);
+        $this->postJson($api.'register', [...$input, 'password_confirmation' => 'other'])->assertUnprocessable();
+        $this->postJson($api.'register', $input)->assertJsonValidationErrors('mobile');
+        $this->postJson($api.'forgot', ['identifier' => $input['mobile']])->assertJsonValidationErrors('mobile');
+        $this->assertDatabaseMissing('users', ['mobile' => $input['mobile']]);
+        $sms->enabled = true;
+        $this->mock(\Laravel\Passport\PersonalAccessTokenFactory::class)
+            ->shouldReceive('make')->andReturn((object) ['accessToken' => 'test-only']);
+        $id = $this->postJson($api.'register', $input)->assertAccepted()->json('challenge_id');
+        $this->assertDatabaseMissing('users', ['mobile' => $input['mobile']]);
+        $this->postJson($api.'confirm', ['challenge_id' => $id, 'code' => $sms->code])->assertCreated();
+        $this->assertDatabaseHas('users', ['mobile' => $input['mobile'], 'email' => null]);
+        $this->travel(61)->seconds();
+        $this->postJson($api.'login', ['identifier' => $input['mobile'], 'password' => $input['password']])->assertOk();
+        $id = $this->postJson($api.'forgot', ['identifier' => $input['mobile']])->assertAccepted()->json('challenge_id');
+        $grant = $this->postJson('/api/v1/password/verify/code', ['challenge_id' => $id, 'code' => $sms->code])->assertOk()->json();
+        $this->patchJson('/api/v1/change/forgot/password', [...$grant, 'password' => 'NewExample123',
+            'confirmpassword' => 'NewExample123'])->assertNoContent();
+        $this->assertTrue(Hash::check('NewExample123', User::where('mobile', $input['mobile'])->first()->password));
+    }
+
+    public function test_storefront_local_customer_signup_email_reset_and_admin_exclusion(): void
+    {
+        Mail::fake();
+        $this->app->instance('env', 'local');
+        $this->mock(\Laravel\Passport\PersonalAccessTokenFactory::class)
+            ->shouldReceive('make')->andReturn((object) ['accessToken' => 'test-only']);
+        $api = '/api/v1/storefront/auth/';
+        $input = ['name' => 'آزمایشی', 'mobile' => '09123450094', 'email' => 'local@example.test',
+            'password' => 'ExamplePass123', 'password_confirmation' => 'ExamplePass123'];
+        $this->postJson($api.'register', $input)->assertCreated()->assertJsonPath('__token__', 'test-only');
+        $this->postJson($api.'forgot', ['identifier' => $input['email']])->assertAccepted();
+        Mail::assertSent(ForgotPasswordMail::class);
+        $user = $this->user('not-customer', 'Admin');
+        $this->postJson($api.'login', ['identifier' => $user->email, 'password' => 'ExamplePass123'])->assertUnauthorized();
+        $this->app->instance('env', 'testing');
+        $this->postJson($api.'login', ['identifier' => $input['mobile'], 'password' => 'ExamplePass123'])->assertUnauthorized();
+    }
+
+    public function test_storefront_catalog_homepage_and_pending_checkout(): void
+    {
+        Passport::actingAs($this->user('storefront-owner', 'SuperAdmin'));
+        $product = $this->product();
+        $sliders = [];
+        for ($position = 0; $position < 5; $position++) {
+            $sliders[] = DB::table('sliders')->insertGetId(['slider_image_url' => 'headers/sample-'.$position.'.webp',
+                'slider_image_size' => 100, 'slider_image_type' => 'webp']);
+        }
+        $this->putJson('/api/v1/slider/homepage', ['slider_ids' => $sliders])->assertUnprocessable();
+        $this->putJson('/api/v1/slider/homepage', ['slider_ids' => [$sliders[4], $sliders[0]]])->assertOk();
+        $this->getJson('/api/v1/slider/homepage')->assertOk()->assertJsonPath('selected', [$sliders[4], $sliders[0]]);
+        auth()->forgetGuards();
+
+        $this->getJson('/api/v1/storefront/home')->assertOk()->assertJsonPath('slides.0.id', $sliders[4])
+            ->assertJsonPath('slides.1.id', $sliders[0])->assertJsonPath('sale.0.price', 800000);
+        $this->getJson('/api/v1/storefront/products?sale=1&size=L')->assertOk()->assertJsonPath('products.data.0.id', $product['id']);
+        $this->getJson('/api/v1/storefront/products?sale=1&size=XL')->assertOk()->assertJsonPath('products.total', 0);
+        $this->getJson('/api/v1/storefront/products/'.$product['id'])->assertOk()
+            ->assertJsonPath('variants.0.price', 800000)->assertJsonPath('variants.1.price', 99000000000);
+        $variant = $product['variants'][1]['id'];
+        $cart = $this->postJson('/api/v1/cart/add/product', ['property_id' => $variant, 'quantity' => 1])->assertOk();
+        $cookie = $cart->getCookie('panel_cart', false)->getValue();
+        $this->call('POST', '/api/v1/cart/add/product', ['property_id' => $variant, 'quantity' => 1, 'increment' => '1'],
+            ['panel_cart' => $cookie], [], ['HTTP_ACCEPT' => 'application/json'])->assertOk()->assertJsonPath('data.items.0.quantity', 2);
+
+        Passport::actingAs($buyer = $this->user('storefront-buyer'));
+        $this->call('POST', '/api/v1/cart/merge', [], ['panel_cart' => $cookie], [], ['HTTP_ACCEPT' => 'application/json'])->assertNoContent();
+        $this->getJson('/api/v1/cart/index')->assertOk()->assertJsonPath('data.0.items.0.quantity', 2);
+        $delivery = ['province' => 'تهران', 'city' => 'تهران', 'address' => 'نشانی تحویل', 'codepost' => '1234567890', 'mobile' => '09123456789'];
+        $payload = ['request_key' => (string) Str::uuid(), 'delivery' => $delivery];
+        $this->postJson('/api/v1/orders', [...$payload, 'delivery' => [...$delivery, 'city' => 'تبریز']])->assertUnprocessable();
+        $this->postJson('/api/v1/orders', $payload)->assertCreated()->assertJsonPath('status', 'pending')->assertJsonPath('buyer.address', 'نشانی تحویل');
+        $this->assertDatabaseHas('orders', ['user_id' => $buyer->id, 'status' => 'pending', 'invoice_number' => null]);
+        $this->assertSame(3, (int) Property::find($variant)->quantity);
+    }
+
+    public function test_invitation_and_fixed_warehouse_permissions(): void
     {
         Mail::fake();
         $admin = $this->user('root', 'SuperAdmin');
@@ -565,14 +1050,128 @@ class PanelApiTest extends TestCase
         $staffId = $this->postJson('/api/v1/admin/staff', ['role' => 'Employee', 'username' => 'invited', 'lastname' => 'کارمند',
             'email' => 'invited@example.test', 'mobile' => '09121231234'])->assertCreated()->json('id');
         $this->assertDatabaseHas('account_challenges', ['user_id' => $staffId, 'purpose' => 'invite']);
-        $this->putJson("/api/v1/admin/staff/{$staffId}/access", ['role' => 'Employee', 'permissions' => ['products.update']])->assertOk();
+        $this->putJson("/api/v1/admin/staff/{$staffId}/access", ['role' => 'Employee', 'permissions' => ['products.update']])->assertUnprocessable();
+        $this->putJson("/api/v1/admin/staff/{$staffId}/access", ['role' => 'Warehouse'])->assertOk();
         Passport::actingAs(User::findOrFail($staffId));
         $variant = $product['variants'][0];
         $this->putJson('/api/v1/product/'.$product['id'], ['variants' => [[
             'id' => $variant['id'], 'color_id' => $variant['color_id'], 'size_id' => $variant['size_id'], 'price' => 420000, 'quantity' => 0,
         ]]])->assertOk()->assertJsonPath('data.variants.0.id', $variant['id']);
-        $this->deleteJson('/api/v1/product/'.$product['id'])->assertForbidden();
         $this->assertDatabaseHas('properties', ['id' => $variant['id'], 'price' => 420000, 'quantity' => 0]);
+        $this->getJson('/api/v1/product-options')->assertOk();
+        $this->getJson('/api/v1/product/'.$product['id'])->assertOk();
+        $this->deleteJson('/api/v1/product/'.$product['id'])->assertSuccessful();
+        foreach (['rating/products', 'weight', 'faq', 'admin/orders', 'admin/payments', 'admin/staff', 'admin/reports/sales'] as $path) {
+            $this->getJson('/api/v1/'.$path)->assertForbidden();
+        }
+    }
+
+    public function test_admin_manages_only_non_manager_staff_and_cannot_delegate_extra_permissions(): void
+    {
+        $owner = $this->user('role-owner', 'SuperAdmin');
+        $admin = $this->user('role-admin', 'Admin');
+        $customer = $this->user('role-customer');
+        $fields = ['username' => 'new-manager', 'lastname' => 'مدیر', 'mobile' => '09122000000',
+            'email' => 'manager@example.test', 'password' => 'StrongAccount123'];
+        Passport::actingAs($owner);
+        $this->getJson('/api/v1/admin/roles')->assertOk()->assertJsonCount(4)
+            ->assertJsonStructure(['*' => ['name', 'label', 'description']]);
+        $other = $this->postJson('/api/v1/admin/staff', ['role' => 'Admin'] + $fields)->assertCreated()->json('id');
+        Passport::actingAs($admin);
+        $this->getJson('/api/v1/admin/roles')->assertOk()->assertJsonCount(3)->assertJsonMissing(['name' => 'Admin']);
+        $fields = ['username' => 'new-worker', 'mobile' => '09122000001', 'email' => 'new-worker@example.test'] + $fields;
+        foreach (['Admin', 'SuperAdmin'] as $role) {
+            $this->postJson('/api/v1/admin/staff', ['role' => $role] + $fields)->assertUnprocessable();
+        }
+        foreach ([$owner->id, $admin->id, $other, $customer->id] as $id) {
+            $this->putJson("/api/v1/admin/staff/{$id}/access", ['role' => 'Employee'])->assertForbidden();
+            $this->postJson("/api/v1/admin/staff/{$id}/invite")->assertForbidden();
+        }
+        $id = $this->postJson('/api/v1/admin/staff', ['role' => 'Employee'] + $fields)->assertCreated()->json('id');
+        $this->putJson("/api/v1/admin/staff/{$id}/access", ['role' => 'Admin'])->assertUnprocessable();
+        $this->putJson("/api/v1/admin/staff/{$id}/access", ['role' => 'Accountant', 'permissions' => ['staff.manage']])->assertUnprocessable();
+        $this->putJson("/api/v1/admin/staff/{$id}/access", ['role' => 'Accountant'])->assertOk();
+        $this->assertSame(['Accountant'], User::findOrFail($id)->getRoleNames()->all());
+        $this->assertFalse(User::findOrFail($id)->can('tickets.reply'));
+        $this->getJson('/api/v1/slider')->assertOk();
+        $this->getJson('/api/v1/admin/buyers')->assertOk();
+    }
+
+    public function test_support_can_manage_faq_without_being_granted_other_store_sections(): void
+    {
+        $staff = $this->user('agent', 'Employee');
+        $staff->givePermissionTo('staff.manage');
+        $staff->roles->first()->givePermissionTo('orders.view');
+        $this->seed(PermissionDatabaseSeeder::class);
+        Passport::actingAs($staff->fresh());
+        $this->getJson('/api/v1/me')->assertOk()->assertJsonCount(5, 'permissions');
+        $data = ['question' => 'زمان ارسال؟', 'answer' => 'فردا'];
+        $this->postJson('/api/v1/faq', $data)->assertCreated();
+        $id = $this->getJson('/api/v1/faq?limit=10')->assertOk()->json('data.0.id');
+        $this->putJson('/api/v1/faq/'.$id, ['answer' => 'امروز'] + $data)->assertOk();
+        $this->deleteJson('/api/v1/faq/'.$id)->assertOk();
+        foreach (['admin/staff', 'admin/orders', 'admin/invoices', 'admin/buyers', 'admin/reports/sales',
+            'admin/payments', 'product', 'slider', 'rating/products', 'weight', 'discount', 'admin/audit'] as $path) {
+            $this->getJson('/api/v1/'.$path)->assertForbidden();
+        }
+        $this->postJson('/api/v1/slider', [])->assertForbidden();
+    }
+
+    public function test_accounting_filters_and_verified_failed_retry_do_not_turn_into_extra_sales(): void
+    {
+        Passport::actingAs($this->user('stock', 'Warehouse'));
+        $variant = $this->product()['variants'][0]['id'];
+        $buyer = $this->user('paying-customer');
+        Passport::actingAs($buyer);
+        $this->postJson('/api/v1/cart/add/product', ['property_id' => $variant, 'quantity' => 1])->assertOk();
+        $this->assertDatabaseCount('orders', 0);
+        $cancelled = $this->postJson('/api/v1/orders', ['request_key' => (string) Str::uuid()])->assertCreated()->json('id');
+        $this->postJson("/api/v1/orders/{$cancelled}/cancel")->assertNoContent();
+        $order = $this->postJson('/api/v1/orders', ['request_key' => (string) Str::uuid()])->assertCreated()->json();
+        $this->app->bind(PaymentVerifier::class, fn () => new class implements PaymentVerifier
+        {
+            public function verify(Order $order, string $providerToken): VerifiedPayment|VerifiedPaymentFailure
+            {
+                return $providerToken === 'declined'
+                    ? new VerifiedPaymentFailure($order->number, 'attempt-A', $order->total)
+                    : new VerifiedPayment($order->number, 'attempt-B', $order->total);
+            }
+        });
+        $url = '/api/v1/payments/'.$order['number'].'/verify';
+        foreach ([1, 2] as $try) {
+            $this->postJson($url, ['provider_token' => 'declined'])->assertStatus(402)
+                ->assertJsonPath('payment_outcome', 'failed')->assertJsonPath('status', 'pending')->assertJsonPath('invoice_number', null);
+        }
+        $this->assertDatabaseCount('payment_receipts', 1);
+        $this->assertDatabaseHas('properties', ['id' => $variant, 'quantity' => 1]);
+        $this->assertDatabaseCount('cart_items', 1);
+        Passport::actingAs($this->user('accounting', 'Accountant'));
+        foreach (['pending', 'cancelled'] as $status) {
+            $this->getJson('/api/v1/admin/reports/sales?status='.$status)->assertOk()
+                ->assertJsonPath($status.'_orders', 1)->assertJsonPath('by_buyer.total', 1)->assertJsonPath('sales_rials', '0');
+            $this->getJson('/api/v1/admin/reports/sales/'.$buyer->id.'?status='.$status)->assertOk()
+                ->assertJsonPath('orders.total', 1)->assertJsonPath('orders.data.0.status', $status);
+        }
+        $this->postJson('/api/v1/orders/'.$order['id'].'/cancel')->assertForbidden();
+        foreach (['product', 'admin/staff', 'admin/buyers', 'admin/favorites', 'faq', 'shop/info/index'] as $path) {
+            $this->getJson('/api/v1/'.$path)->assertForbidden();
+        }
+        $this->postJson($url, ['provider_token' => 'approved'])->assertOk();
+        $this->getJson('/api/v1/admin/payments')->assertOk()->assertJsonPath('paid', 1)->assertJsonPath('failed', 1)
+            ->assertJsonPath('review', 0)->assertJsonPath('paid_rials', '800000')->assertJsonPath('payments.total', 2);
+        $this->getJson('/api/v1/admin/payments?status=failed&search=attempt-A')->assertOk()
+            ->assertJsonPath('paid_rials', '0')->assertJsonPath('failed_rials', '800000')->assertJsonPath('payments.total', 1)
+            ->assertJsonPath('payments.data.0.order_status', 'paid')->assertJsonPath('payments.data.0.username', $buyer->username);
+        $date = now('Asia/Tehran')->toDateString();
+        $this->getJson('/api/v1/admin/reports/sales?status=paid&from='.$date.'&to='.$date)->assertOk()
+            ->assertJsonPath('sales_rials', '800000')->assertJsonPath('cancelled_orders', 0)
+            ->assertJsonPath('by_buyer.data.0.paid_orders', 1);
+        $this->getJson('/api/v1/admin/reports/sales?from='.now('Asia/Tehran')->addDay()->toDateString())->assertOk()
+            ->assertJsonPath('by_buyer.total', 0)->assertJsonPath('sales_rials', '0');
+        $this->getJson('/api/v1/admin/reports/sales?status=failed')->assertUnprocessable();
+        $this->getJson('/api/v1/admin/payments?status=cancelled')->assertUnprocessable();
+        $this->getJson('/api/v1/admin/invoices')->assertOk()->assertJsonPath('total', 1);
+        $this->getJson('/api/v1/admin/orders')->assertOk()->assertJsonPath('total', 2);
     }
 
     public function test_central_forwards_only_selected_new_credentials_to_paired_store(): void

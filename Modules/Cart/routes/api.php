@@ -5,6 +5,7 @@ use Modules\Cart\Http\Controllers\CartController;
 
 Route::prefix('/v1/cart/')->middleware('throttle:60,1')->group(function () {
     Route::post('/create', [CartController::class, 'create_cart'])->middleware('auth:api');
+    Route::post('/merge', [CartController::class, 'mergeGuest'])->middleware('auth:api');
     Route::get('/index', [CartController::class, 'index']);
     Route::post('/add/product', [CartController::class, 'addToCart']);
     Route::put('/update/quantity', [CartController::class, 'updateCartQuantity']);

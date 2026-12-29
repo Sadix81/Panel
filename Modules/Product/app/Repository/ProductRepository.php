@@ -9,6 +9,7 @@ use Illuminate\Validation\Rule;
 use Modules\Cart\Repository\Cart\CartRepository;
 use Modules\Order\Services\OrderService;
 use Modules\Product\Models\Product;
+use Modules\Product\Services\ProductOptions;
 use Modules\Property\Models\Property;
 
 class ProductRepository implements ProductRepositoryInterface
@@ -44,11 +45,16 @@ class ProductRepository implements ProductRepositoryInterface
         if (request()->filled('price')) {
             $query->whereHas('properties', fn ($q) => $q->where('price', '>=', request('price')));
         }
-        if (request()->boolean('is_sale') && ! \Modules\Promotion\Models\Promotion::active()->exists()) {
-            $query->whereHas('properties', fn ($q) => $q->whereNotNull('discounted_price'));
+        if (request()->boolean('is_sale')) {
+            $promotion = \Modules\Promotion\Models\Promotion::active()->first();
+            $query->whereHas('properties', fn ($q) => app(\Modules\Product\Services\StorefrontCatalog::class)->saleVariants($q, $promotion));
         }
 
-        return $query->orderBy($filters['sort'] ?? 'updated_at', $filters['order'] ?? 'desc')->paginate($filters['limit'] ?? 25);
+        $sort = $filters['sort'] ?? 'updated_at';
+
+        return $query->orderBy($sort, $filters['order'] ?? 'desc')
+            ->when($sort !== 'id', fn ($list) => $list->orderByDesc('id'))
+            ->paginate($filters['limit'] ?? 25);
     }
 
     public function store($request)
@@ -66,9 +72,12 @@ class ProductRepository implements ProductRepositoryInterface
         $newFiles = [];
         try {
             return DB::transaction(function () use ($product, $request, &$newFiles) {
-                $data = $request->validated();
+                $data = app(ProductOptions::class)->resolve($request->validated());
                 $product = $product->exists ? Product::lockForUpdate()->findOrFail($product->id) : $product;
                 $product->fill(Arr::only($data, ['name', 'code', 'status', 'description']))->save();
+                if (isset($data['brand_ids'])) {
+                    $product->brands()->sync($data['brand_ids']);
+                }
                 if (isset($data['category_id'])) {
                     $product->categories()->sync($data['category_id']);
                     $product->properties()->update(['category_id' => $data['category_id'] ? min($data['category_id']) : null]);

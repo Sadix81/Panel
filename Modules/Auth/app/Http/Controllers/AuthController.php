@@ -24,7 +24,7 @@ class AuthController extends Controller
     public function resend(Request $request)
     {
         $email = $request->validate(['email' => 'required|email'])['email'];
-        $user = User::where('email', $email)->whereNull('email_verified_at')->first();
+        $user = User::where('email', $email)->whereNull('mobile_signup')->whereNull('email_verified_at')->first();
 
         return response()->json(['challenge_id' => $user ? $this->challenges->issue($user, 'verify') : (string) Str::uuid()], 202);
     }

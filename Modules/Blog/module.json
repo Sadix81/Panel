@@ -1,0 +1,9 @@
+{
+    "name": "Blog",
+    "alias": "blog",
+    "description": "Store articles",
+    "keywords": [],
+    "priority": 0,
+    "providers": ["Modules\\Blog\\Providers\\RouteServiceProvider"],
+    "files": []
+}

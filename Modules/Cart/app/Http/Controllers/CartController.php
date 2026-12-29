@@ -9,6 +9,9 @@ use Modules\Cart\Http\Requests\RemoveCartItemRequest;
 use Modules\Cart\Http\Requests\UpdatecartQuantityRequest;
 use Modules\Cart\Repository\Cart\CartRepository;
 use Modules\Cart\Transformers\IndexCartResource;
+use Modules\Discount\Models\Discount;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class CartController
 {
@@ -49,11 +52,22 @@ class CartController
         return $this->result($this->carts->removeProduct($request));
     }
 
-    public function applyCoupon(\Illuminate\Http\Request $request)
+    public function applyCoupon(Request $request)
     {
-        $id = $request->validate(['coupon_id' => 'required|integer|exists:discounts,id'])['coupon_id'];
+        $data = $request->validate(['coupon_id' => 'required_without:code|integer|exists:discounts,id', 'code' => 'required_without:coupon_id|string|max:191']);
+        $id = $data['coupon_id'] ?? Discount::where('name', trim($data['code']))->value('id');
+        if (! $id) {
+            throw ValidationException::withMessages(['code' => 'کد تخفیف پیدا نشد.']);
+        }
 
         return $this->result($this->carts->coupon($id));
+    }
+
+    public function mergeGuest()
+    {
+        $this->carts->mergeGuest();
+
+        return response()->noContent()->withoutCookie('panel_cart');
     }
 
     public function removeCoupon()

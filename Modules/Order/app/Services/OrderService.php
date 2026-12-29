@@ -13,6 +13,7 @@ use Modules\Order\Events\OrderPaid;
 use Modules\Order\Models\Order;
 use Modules\Payment\Models\PaymentReceipt;
 use Modules\Payment\Services\VerifiedPayment;
+use Modules\Payment\Services\VerifiedPaymentFailure;
 use Modules\Property\Models\Property;
 use Modules\Shop\Models\Shop;
 
@@ -20,9 +21,9 @@ class OrderService
 {
     public function __construct(private CartRepository $carts) {}
 
-    public function checkout(User $buyer, string $key, ?int $couponId): Order
+    public function checkout(User $buyer, string $key, ?int $couponId, array $delivery = []): Order
     {
-        return DB::transaction(function () use ($buyer, $key, $couponId) {
+        return DB::transaction(function () use ($buyer, $key, $couponId, $delivery) {
             User::whereKey($buyer->id)->lockForUpdate()->firstOrFail();
             if ($existing = Order::where('user_id', $buyer->id)->where('request_key', $key)->first()) {
                 abort_if($couponId !== null && $existing->coupon_id != $couponId, 409);
@@ -42,7 +43,8 @@ class OrderService
             abort_if($subtotal - $saved < 1, 422, 'مبلغ قابل پرداخت باید مثبت باشد.');
             $order = Order::create([
                 'number' => (string) Str::uuid(), 'request_key' => $key, 'user_id' => $buyer->id, 'status' => 'pending',
-                'buyer' => $buyer->only(['id', 'username', 'lastname', 'email', 'mobile', 'country', 'province', 'city', 'address', 'codepost']),
+                'buyer' => [...$buyer->only(['id', 'username', 'lastname', 'email', 'mobile', 'country', 'province', 'city', 'address', 'codepost']),
+                    ...($delivery ? ['country' => 'ایران', ...$delivery] : [])],
                 'seller' => Shop::first()?->only(['name', 'email', 'telephone', 'address', 'city', 'province', 'codepost']) ?? [],
                 'coupon_id' => $coupon?->id, 'coupon' => $coupon?->only(['id', 'name', 'type', 'amount', 'conditions']),
                 'subtotal' => $quote['total_price'], 'item_discount' => $quote['discounted_price'],
@@ -88,7 +90,7 @@ class OrderService
         }
     }
 
-    public function settle(Order $order, VerifiedPayment $payment): Order
+    public function settle(Order $order, VerifiedPayment|VerifiedPaymentFailure $payment): Order
     {
         abort_unless($payment->orderNumber === $order->number && $payment->reference !== '' && strlen($payment->reference) <= 150, 422);
 
@@ -96,6 +98,13 @@ class OrderService
             $order = Order::lockForUpdate()->findOrFail($order->id);
             if ($receipt = PaymentReceipt::where('reference', $payment->reference)->first()) {
                 abort_unless($receipt->order_id == $order->id && $receipt->amount == $payment->rials, 409);
+                abort_if(($receipt->outcome === 'failed') !== ($payment instanceof VerifiedPaymentFailure), 409);
+
+                return $order;
+            }
+            if ($payment instanceof VerifiedPaymentFailure) {
+                abort_unless($payment->rials === (int) $order->total, 422);
+                $order->receipts()->create(['reference' => $payment->reference, 'amount' => $payment->rials, 'outcome' => 'failed']);
 
                 return $order;
             }
